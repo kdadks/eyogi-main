@@ -177,7 +177,9 @@ Scenario: Admin reviews, verifies NDA, and approves Teacher account
 
 ---
 
-### Module 4: Public Guru / Teachers Directory & Profile Management
+### Module 4: Public Guru / Teachers Directory & Profile Management ✅ *(Completed — Dec 3, 2026)*
+
+> **Implemented**: `src/SSH/migrations/phase2_modules_4_6_7.sql` (`gurus` linked via unique `profile_id` to `profiles`), `src/SSH/src/lib/api/gurus.ts` (`syncTeachersToGurus`, `normalizeGuruRow`, `generateGuruStructuredData`), `src/SSH/src/pages/GurusPage.tsx` (`/gurus`, `/gurus/:slug`, `/teachers` with JSON-LD `Person` schema and no public direct-contact CTA), `src/SSH/src/components/admin/GuruManagement.tsx` (`/admin/gurus` with Teacher profile sync and `MediaSelector` photo upload/selection), `GlossyHeader.tsx`, `FooterDynamic.tsx`, `HeaderMenuManagement.tsx`, `FooterMenuManagement.tsx`, and `ContentManagement.tsx`, gated by Module 12 `public_guru_directory`.
 
 #### 4.1 Feature Specifications
 - Hosted exclusively under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
@@ -246,7 +248,9 @@ Scenario: Admin updates a teacher's public profile details
 
 ---
 
-### Module 6: Bidirectional Feedback Engine
+### Module 6: Bidirectional Feedback Engine ✅ *(Completed — Dec 3, 2026)*
+
+> **Implemented**: `src/SSH/migrations/phase2_modules_4_6_7.sql` (`student_course_feedback`, `parent_course_feedback`), `src/SSH/src/lib/api/feedback.ts`, and `src/SSH/src/components/feedback/FeedbackHub.tsx` (`/admin/feedback` + Teacher/Student/Parent modes), gated by Module 12 `bidirectional_feedback`.
 
 #### 6.1 Teacher-to-Student Course Feedback
 - **Workflow**: For any active or completed course/batch, a Teacher can author detailed evaluative feedback for each enrolled student.
@@ -263,7 +267,9 @@ Scenario: Admin updates a teacher's public profile details
 
 ---
 
-### Module 7: Comprehensive Quiz Management
+### Module 7: Comprehensive Quiz Management ✅ *(Completed — Dec 3, 2026)*
+
+> **Implemented**: `src/SSH/migrations/phase2_modules_4_6_7.sql` (`quizzes`, `quiz_questions`, `quiz_attempts`, `student_badges`), `src/SSH/src/lib/api/quizzes.ts` (active-batch-only publish lock, clone, draft/submit attempts, auto-score, and automatic `EXCELLENCE_80_PLUS` badge for scores `> 80%`), `src/SSH/src/components/quiz/QuizManager.tsx` (`/admin/quizzes`), `src/SSH/src/pages/QuizRunnerPage.tsx` (`/quizzes/:quizId`), and `src/SSH/src/components/quiz/StudentQuizzesAndBadges.tsx`, gated by Module 12 `quiz_management`.
 
 #### 7.1 Teachers Workflow (Gherkin Scenarios)
 

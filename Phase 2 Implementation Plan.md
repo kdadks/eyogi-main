@@ -31,13 +31,13 @@ Phase 2 Execution Pipeline (Unified Supabase):
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ Sub-Phase 2: Multi-Role Identity Engine (✅) & Teacher Onboarding with Mandatory NDA     │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (ssh-app) │
+│ Sub-Phase 3: Public Guru Directory (M4 ✅), SEO Profiles & Enterprise Document Library      │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ Sub-Phase 4: Course Schedule, Public Live Schedule (/schedule) & Teacher Availability ✅ │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 5: Quiz Management System & Motivational Badging Engine                      │
+│ Sub-Phase 5: Quiz Management System & Motivational Badging Engine ✅                   │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite (M11 ✅) │
+│ Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback (M6 ✅) & Teacher Admin (M11 ✅)│
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -206,7 +206,9 @@ ALTER TABLE public.role_permissions
 
 ---
 
-### 🔹 Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only)
+### 🔹 Sub-Phase 3: Public Guru Directory (M4 ✅), SEO Profiles & Enterprise Document Library (`ssh-app` Only)
+
+> **Status**: Module 4 (**Public Guru Directory & Admin Management**) is **✅ Completed (Dec 3, 2026)** via `phase2_modules_4_6_7.sql`, `gurus.ts`, `GurusPage.tsx` (`/gurus`, `/gurus/:slug`, `/teachers`), `GuruManagement.tsx` (`/admin/gurus` with Teacher profile sync and `MediaSelector` photo upload/selection), `GlossyHeader.tsx`, `FooterDynamic.tsx`, `ContentManagement.tsx`, and Module 12 `<FeatureGate featureKey="public_guru_directory">`. Module 5 (**Enterprise Document Library**) remains pending.
 
 #### 1. Objective
 Deliver a public-facing, SEO-optimized **Teachers / Guru Directory** within **`ssh-app`** (NOT in `eyogi-main`) with card grids and rich modal overlays, paired with an **Enterprise Document Library** in Supabase for managing DOCX, PPT, and PDF files with dynamic workflow triggers.
@@ -349,7 +351,9 @@ GROUP BY cs.id, c.title, b.name, b.max_students;
 
 ---
 
-### 🔹 Sub-Phase 5: Quiz Management System & Motivational Badging Engine
+### 🔹 Sub-Phase 5: Quiz Management System & Motivational Badging Engine ✅ *(Completed — Dec 3, 2026)*
+
+> **Implemented**: `src/SSH/migrations/phase2_modules_4_6_7.sql` (`quizzes`, `quiz_questions`, `quiz_attempts`, `student_badges`), `src/SSH/src/lib/api/quizzes.ts` (active-batch publish lock, clone, draft/submit, auto-score, and automatic `EXCELLENCE_80_PLUS` badge for `> 80%`), `src/SSH/src/components/quiz/QuizManager.tsx` (`/admin/quizzes`), `src/SSH/src/pages/QuizRunnerPage.tsx` (`/quizzes/:quizId`), `src/SSH/src/components/quiz/StudentQuizzesAndBadges.tsx`, `AdminSidebar.tsx`, and Module 12 `<FeatureGate featureKey="quiz_management">`.
 
 #### 1. Objective
 Deliver a full-featured **Quiz Management System** in Supabase enforcing active-batch publishing, student draft saving, unauthenticated deep-link routing, automated scoring, and **automatic badge awarding for scores $>80\%$**.
@@ -419,7 +423,9 @@ CREATE TABLE public.student_badges (
 
 ---
 
-### 🔹 Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite
+### 🔹 Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback (M6 ✅) & Teacher Admin Suite (M11 ✅)
+
+> **Status**: **Module 6 (Bidirectional Feedback Engine)** is **✅ Completed (Dec 3, 2026)** via `phase2_modules_4_6_7.sql` (`student_course_feedback`, `parent_course_feedback`), `src/SSH/src/lib/api/feedback.ts`, `src/SSH/src/components/feedback/FeedbackHub.tsx` (`/admin/feedback`), `AdminSidebar.tsx`, and Module 12 `<FeatureGate featureKey="bidirectional_feedback">`. **Module 11 (Teacher Admin Suite)** is **✅ Completed**. Module 10 (Course Materials DRM) and Invoice/Payment integrations remain pending.
 
 #### 1. Objective
 Implement the **Course Material lifecycle** with admin templates, teacher drafting, review queues, and DRM viewing (disabled context menu and suppressed downloads); deploy **Bidirectional Feedback** (Teacher-to-student & Parent-to-course); operationalize the **Teacher Admin Suite**; and activate full **Invoice & Payment Management**.
