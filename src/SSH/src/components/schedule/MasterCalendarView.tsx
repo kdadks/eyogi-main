@@ -17,6 +17,12 @@ export type CalendarGranularity = 'day' | 'week' | 'month' | 'year'
 interface MasterCalendarViewProps {
   schedules: CourseSchedule[]
   onSelectSchedule?: (schedule: CourseSchedule) => void
+  onRescheduleSession?: (
+    schedule: CourseSchedule,
+    next: { schedule_date: string; start_time?: string; end_time?: string },
+  ) => void | Promise<void>
+  view?: CalendarGranularity
+  onViewChange?: (view: CalendarGranularity) => void
   showTeacherFilter?: boolean
   showFilters?: boolean
 }
@@ -43,17 +49,41 @@ function formatIsoDate(date: Date): string {
   return `${yyyy}-${mm}-${dd}`
 }
 
+function toMinutes(timeStr: string): number {
+  const [h, m] = timeStr.split(':').map((v) => parseInt(v, 10) || 0)
+  return h * 60 + m
+}
+
+function fromMinutes(totalMins: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMins))
+  const hh = String(Math.floor(clamped / 60)).padStart(2, '0')
+  const mm = String(clamped % 60).padStart(2, '0')
+  return `${hh}:${mm}:00`
+}
+
+const DAY_VIEW_HOURS = Array.from({ length: 16 }, (_, i) => i + 6) // 06:00 .. 21:00
+
 export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
   schedules,
   onSelectSchedule,
+  onRescheduleSession,
+  view: controlledView,
+  onViewChange,
   showTeacherFilter = true,
   showFilters = true,
 }) => {
-  const [view, setView] = useState<CalendarGranularity>('week')
+  const [internalView, setInternalView] = useState<CalendarGranularity>('week')
+  const view = controlledView ?? internalView
+  const setView = (nextView: CalendarGranularity) => {
+    setInternalView(nextView)
+    onViewChange?.(nextView)
+  }
   const [cursorDate, setCursorDate] = useState<Date>(new Date())
   const [courseFilter, setCourseFilter] = useState<string>('all')
   const [teacherFilter, setTeacherFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [draggingSessionId, setDraggingSessionId] = useState<string | null>(null)
+  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null)
 
   const uniqueCourses = useMemo(() => {
     const map = new Map<string, string>()
@@ -154,14 +184,59 @@ export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
     return `${cursorDate.getFullYear()}`
   }, [view, cursorDate, weekDays])
 
+  const handleDropOnDate = async (e: React.DragEvent, targetDate: string) => {
+    e.preventDefault()
+    setDropTargetKey(null)
+    if (!onRescheduleSession) return
+    const sessionId = e.dataTransfer.getData('text/plain') || draggingSessionId
+    setDraggingSessionId(null)
+    if (!sessionId) return
+    const target = schedules.find((s) => s.id === sessionId)
+    if (!target || target.id.startsWith('preview-') || target.schedule_date === targetDate) return
+    await onRescheduleSession(target, { schedule_date: targetDate })
+  }
+
+  const handleDropOnHour = async (e: React.DragEvent, targetDate: string, hour: number) => {
+    e.preventDefault()
+    setDropTargetKey(null)
+    if (!onRescheduleSession) return
+    const sessionId = e.dataTransfer.getData('text/plain') || draggingSessionId
+    setDraggingSessionId(null)
+    if (!sessionId) return
+    const target = schedules.find((s) => s.id === sessionId)
+    if (!target || target.id.startsWith('preview-')) return
+    const durationMins = Math.max(15, toMinutes(target.end_time) - toMinutes(target.start_time))
+    const newStartMins = hour * 60
+    const newEndMins = newStartMins + durationMins
+    await onRescheduleSession(target, {
+      schedule_date: targetDate,
+      start_time: fromMinutes(newStartMins),
+      end_time: fromMinutes(newEndMins),
+    })
+  }
+
   const renderSessionChip = (s: CourseSchedule) => {
     const hasConflict = conflictIds.has(s.id)
+    const isDraggable = Boolean(onRescheduleSession && !s.id.startsWith('preview-'))
     return (
       <button
         key={s.id}
         type="button"
+        draggable={isDraggable}
+        onDragStart={(e) => {
+          if (!isDraggable) return
+          e.dataTransfer.setData('text/plain', s.id)
+          e.dataTransfer.effectAllowed = 'move'
+          setDraggingSessionId(s.id)
+        }}
+        onDragEnd={() => {
+          setDraggingSessionId(null)
+          setDropTargetKey(null)
+        }}
         onClick={() => onSelectSchedule?.(s)}
         className={`w-full text-left p-2 rounded-lg border text-xs transition-all hover:shadow-sm ${
+          isDraggable ? 'cursor-grab active:cursor-grabbing' : ''
+        } ${draggingSessionId === s.id ? 'opacity-50' : ''} ${
           hasConflict
             ? 'bg-red-50 border-red-300 text-red-900'
             : s.status === 'Cancelled'
@@ -277,19 +352,60 @@ export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
       )}
 
       {/* Day View */}
-      {view === 'day' && (
-        <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
-          {(schedulesByDate.get(formatIsoDate(cursorDate)) || []).length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-8">
-              No scheduled sessions for {cursorDate.toDateString()}.
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {(schedulesByDate.get(formatIsoDate(cursorDate)) || []).map(renderSessionChip)}
+      {view === 'day' && (() => {
+        const dayIso = formatIsoDate(cursorDate)
+        const daySessions = schedulesByDate.get(dayIso) || []
+        if (!onRescheduleSession) {
+          return (
+            <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-2">
+              {daySessions.length === 0 ? (
+                <p className="text-sm text-gray-500 text-center py-8">
+                  No scheduled sessions for {cursorDate.toDateString()}.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {daySessions.map(renderSessionChip)}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      )}
+          )
+        }
+        return (
+          <div className="bg-white rounded-xl border border-gray-200 p-4 space-y-1.5">
+            <p className="text-xs text-gray-500 pb-1">
+              Drag a session onto any hour slot to adjust its time, or click a session to edit details.
+            </p>
+            {DAY_VIEW_HOURS.map((hour) => {
+              const slotKey = `hour-${dayIso}-${hour}`
+              const slotSessions = daySessions.filter(
+                (s) => Math.floor(toMinutes(s.start_time) / 60) === hour,
+              )
+              const label = `${String(hour).padStart(2, '0')}:00`
+              return (
+                <div
+                  key={slotKey}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setDropTargetKey(slotKey)
+                  }}
+                  onDragLeave={() => setDropTargetKey((prev) => (prev === slotKey ? null : prev))}
+                  onDrop={(e) => handleDropOnHour(e, dayIso, hour)}
+                  className={`flex items-stretch gap-3 rounded-lg border p-2 min-h-[52px] transition-colors ${
+                    dropTargetKey === slotKey
+                      ? 'border-orange-400 bg-orange-50/70'
+                      : 'border-gray-100 bg-gray-50/40'
+                  }`}
+                >
+                  <div className="w-14 shrink-0 text-xs font-medium text-gray-500 pt-1">{label}</div>
+                  <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {slotSessions.map(renderSessionChip)}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )
+      })()}
 
       {/* Week View */}
       {view === 'week' && (
@@ -298,11 +414,25 @@ export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
             const iso = formatIsoDate(day)
             const daySessions = schedulesByDate.get(iso) || []
             const isToday = iso === formatIsoDate(new Date())
+            const isDropTarget = dropTargetKey === `week-${iso}`
             return (
               <div
                 key={iso}
-                className={`bg-white rounded-xl border p-2.5 min-h-[180px] flex flex-col gap-2 ${
-                  isToday ? 'border-orange-400 ring-1 ring-orange-200' : 'border-gray-200'
+                onDragOver={(e) => {
+                  if (!onRescheduleSession) return
+                  e.preventDefault()
+                  setDropTargetKey(`week-${iso}`)
+                }}
+                onDragLeave={() =>
+                  setDropTargetKey((prev) => (prev === `week-${iso}` ? null : prev))
+                }
+                onDrop={(e) => handleDropOnDate(e, iso)}
+                className={`bg-white rounded-xl border p-2.5 min-h-[180px] flex flex-col gap-2 transition-colors ${
+                  isDropTarget
+                    ? 'border-orange-500 ring-2 ring-orange-200 bg-orange-50/40'
+                    : isToday
+                      ? 'border-orange-400 ring-1 ring-orange-200'
+                      : 'border-gray-200'
                 }`}
               >
                 <div className="flex items-center justify-between border-b pb-1.5">
@@ -343,10 +473,24 @@ export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
               if (!day) return <div key={`empty-${idx}`} className="min-h-[90px] bg-gray-50 rounded" />
               const iso = formatIsoDate(day)
               const daySessions = schedulesByDate.get(iso) || []
+              const isDropTarget = dropTargetKey === `month-${iso}`
               return (
                 <div
                   key={iso}
-                  className="min-h-[90px] border border-gray-100 rounded p-1.5 space-y-1 bg-white"
+                  onDragOver={(e) => {
+                    if (!onRescheduleSession) return
+                    e.preventDefault()
+                    setDropTargetKey(`month-${iso}`)
+                  }}
+                  onDragLeave={() =>
+                    setDropTargetKey((prev) => (prev === `month-${iso}` ? null : prev))
+                  }
+                  onDrop={(e) => handleDropOnDate(e, iso)}
+                  className={`min-h-[90px] border rounded p-1.5 space-y-1 transition-colors ${
+                    isDropTarget
+                      ? 'border-orange-500 bg-orange-50/50'
+                      : 'border-gray-100 bg-white'
+                  }`}
                 >
                   <div className="text-xs font-medium text-gray-700">{day.getDate()}</div>
                   <div className="space-y-1">

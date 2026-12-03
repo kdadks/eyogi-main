@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Button } from '../ui/Button'
 import { XMarkIcon } from '@heroicons/react/24/outline'
 import { createBatch, updateBatch, assignCourseToBatch } from '../../lib/api/batches'
+import { autoGenerateBatchSchedules, getCourseSchedules } from '../../lib/api/schedules'
 import { getAllUsers } from '../../lib/api/users'
 import { getCourses, getTeacherCourses } from '../../lib/api/courses'
 import { Batch, Gurukul, User, Course } from '../../types'
@@ -22,6 +23,8 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
     teacher_id: string // References profiles.id (UUID)
     start_date: string
     end_date: string
+    start_time: string
+    end_time: string
     max_students: string
     status: 'not_started' | 'active' | 'in_progress' | 'completed' | 'archived'
   }>({
@@ -31,6 +34,8 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
     teacher_id: '',
     start_date: '',
     end_date: '',
+    start_time: '',
+    end_time: '',
     max_students: '',
     status: 'not_started',
   })
@@ -54,6 +59,8 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
         teacher_id: batch.teacher_id || '',
         start_date: batch.start_date ? batch.start_date.split('T')[0] : '',
         end_date: batch.end_date ? batch.end_date.split('T')[0] : '',
+        start_time: batch.start_time ? batch.start_time.slice(0, 5) : '',
+        end_time: batch.end_time ? batch.end_time.slice(0, 5) : '',
         max_students: batch.max_students?.toString() || '',
         status: batch.status || 'not_started',
       })
@@ -118,9 +125,13 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
     if (formData.start_date && formData.end_date) {
       const startDate = new Date(formData.start_date)
       const endDate = new Date(formData.end_date)
-      if (endDate <= startDate) {
-        newErrors.end_date = 'End date must be after start date'
+      if (endDate < startDate) {
+        newErrors.end_date = 'End date must be on or after start date'
       }
+    }
+
+    if (formData.start_time && formData.end_time && formData.end_time <= formData.start_time) {
+      newErrors.end_time = 'End time must be after start time'
     }
 
     if (formData.max_students && parseInt(formData.max_students) <= 0) {
@@ -152,10 +163,12 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
         teacher_id: formData.teacher_id || null,
         start_date: formData.start_date || null,
         end_date: formData.end_date || null,
+        start_time: formData.start_time ? `${formData.start_time.slice(0, 5)}:00` : null,
+        end_time: formData.end_time ? `${formData.end_time.slice(0, 5)}:00` : null,
         max_students: formData.max_students ? parseInt(formData.max_students) : null,
         status: formData.status,
         created_by: profile.id,
-        is_active: true,
+        is_active: formData.status !== 'archived',
       }
 
       let savedBatch
@@ -168,6 +181,44 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
       // If this is a course-based batch, automatically assign the course
       if (assignmentType === 'course' && selectedCourseId && savedBatch) {
         await assignCourseToBatch(savedBatch.id, selectedCourseId, profile.id)
+      }
+
+      // If active/in_progress batch has start/end date, timing, teacher, and course,
+      // auto-generate weekly recurring course_schedules on start_date's day of week
+      // until end_date when no schedules exist yet for this batch.
+      const resolvedCourseId =
+        (assignmentType === 'course' ? selectedCourseId : '') ||
+        savedBatch?.course?.id ||
+        savedBatch?.course_id ||
+        batch?.course?.id ||
+        batch?.course_id ||
+        ''
+      const isBatchActive =
+        batchData.status === 'active' || batchData.status === 'in_progress'
+      if (
+        savedBatch &&
+        isBatchActive &&
+        resolvedCourseId &&
+        batchData.teacher_id &&
+        batchData.start_date &&
+        batchData.end_date &&
+        batchData.start_time &&
+        batchData.end_time
+      ) {
+        const existingSchedules = await getCourseSchedules({ batch_id: savedBatch.id })
+        if (existingSchedules.length === 0) {
+          const startDay = new Date(`${batchData.start_date.slice(0, 10)}T00:00:00`).getDay()
+          await autoGenerateBatchSchedules({
+            course_id: resolvedCourseId,
+            batch_id: savedBatch.id,
+            teacher_id: batchData.teacher_id,
+            start_date: batchData.start_date.slice(0, 10),
+            end_date: batchData.end_date.slice(0, 10),
+            days_of_week: [startDay],
+            start_time: batchData.start_time.slice(0, 5),
+            end_time: batchData.end_time.slice(0, 5),
+          })
+        }
       }
 
       onSuccess()
@@ -310,8 +361,9 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
                 onChange={handleInputChange}
                 className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
               >
+                <option value="not_started">Not Started</option>
                 <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
+                <option value="in_progress">In Progress</option>
                 <option value="completed">Completed</option>
                 <option value="archived">Archived</option>
               </select>
@@ -340,6 +392,45 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
                 }`}
               />
               {errors.end_date && <p className="text-red-500 text-sm mt-1">{errors.end_date}</p>}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Batch Timing (Start){' '}
+                <span className="text-xs font-normal text-gray-500">
+                  ({formData.status === 'active' || formData.status === 'in_progress'
+                    ? 'used by Course Schedule'
+                    : 'optional'})
+                </span>
+              </label>
+              <input
+                type="time"
+                name="start_time"
+                value={formData.start_time}
+                onChange={handleInputChange}
+                className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Batch Timing (End){' '}
+                <span className="text-xs font-normal text-gray-500">
+                  ({formData.status === 'active' || formData.status === 'in_progress'
+                    ? 'used by Course Schedule'
+                    : 'optional'})
+                </span>
+              </label>
+              <input
+                type="time"
+                name="end_time"
+                value={formData.end_time}
+                onChange={handleInputChange}
+                className={`w-full px-2.5 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 ${
+                  errors.end_time ? 'border-red-500' : 'border-gray-300'
+                }`}
+              />
+              {errors.end_time && <p className="text-red-500 text-sm mt-1">{errors.end_time}</p>}
             </div>
 
             <div>

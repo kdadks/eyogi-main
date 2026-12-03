@@ -376,6 +376,8 @@ export interface Batch {
   course_id?: string | null
   start_date?: string | null
   end_date?: string | null
+  start_time?: string | null
+  end_time?: string | null
   max_students?: number | null
   status: 'not_started' | 'active' | 'in_progress' | 'completed' | 'archived'
   certificates_issued?: boolean
@@ -687,4 +689,132 @@ export interface PublicScheduleEntry {
   duration_minutes?: number | null
   status: string
   room_or_zoom_link?: string | null
+}
+
+// Module 4: Public Guru / Teachers Directory
+export interface GuruCredential {
+  title: string
+  institution: string
+  year?: string
+}
+
+export interface GuruProfile {
+  id: string
+  profile_id?: string | null
+  slug: string
+  full_name: string
+  email?: string | null
+  photo_url?: string | null
+  bio: string
+  credentials: GuruCredential[]
+  achievements: string[]
+  teaching_specialties: string[]
+  extracurricular: string[]
+  sort_order: number
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+// Module 6: Bidirectional Feedback Engine
+export interface StudentCourseFeedback {
+  id: string
+  batch_id: string
+  course_id: string
+  student_id: string
+  teacher_id: string
+  performance_rating: number
+  strengths?: string | null
+  areas_for_growth?: string | null
+  general_comments: string
+  created_at: string
+  updated_at: string
+  course?: { id: string; title: string }
+  batch?: { id: string; name: string }
+  student?: { id: string; full_name?: string | null; email?: string | null }
+  teacher?: { id: string; full_name?: string | null; email?: string | null }
+}
+
+export interface ParentCourseFeedback {
+  id: string
+  batch_id: string
+  course_id: string
+  parent_id: string
+  overall_rating: number
+  teacher_effectiveness: number
+  curriculum_quality: number
+  feedback_text: string
+  submitted_at: string
+  course?: { id: string; title: string }
+  batch?: { id: string; name: string }
+  parent?: { id: string; full_name?: string | null; email?: string | null }
+}
+
+// Module 7: Comprehensive Quiz Management & Badges
+export type QuizStatus = 'Draft' | 'Published' | 'Archived'
+export type QuizAttemptStatus = 'Draft' | 'Submitted' | 'Graded'
+
+export interface QuizQuestion {
+  id: string
+  quiz_id: string
+  question_text: string
+  question_type: 'mcq' | 'short_answer'
+  options: string[]
+  correct_answer?: string | null
+  points: number
+  sort_order: number
+  created_at?: string
+}
+
+export interface Quiz {
+  id: string
+  course_id: string
+  batch_id?: string | null
+  teacher_id: string
+  title: string
+  description?: string | null
+  status: QuizStatus
+  passing_score: number
+  due_date?: string | null
+  cloned_from_id?: string | null
+  created_at: string
+  updated_at: string
+  course?: { id: string; title: string }
+  batch?: { id: string; name: string; status?: string; is_active?: boolean }
+  questions?: QuizQuestion[]
+}
+
+export interface QuizAnswerRecord {
+  question_id: string
+  answer: string
+  isCorrect?: boolean
+}
+
+export interface QuizAttempt {
+  id: string
+  quiz_id: string
+  student_id: string
+  submitted_by_id?: string | null
+  status: QuizAttemptStatus
+  answers: QuizAnswerRecord[]
+  score?: number | null
+  passed?: boolean | null
+  teacher_feedback?: string | null
+  submitted_at?: string | null
+  graded_at?: string | null
+  created_at: string
+  updated_at: string
+  quiz?: Quiz
+  student?: { id: string; full_name?: string | null; email?: string | null }
+}
+
+export interface StudentBadge {
+  id: string
+  student_id: string
+  badge_code: string
+  title: string
+  description?: string | null
+  icon_url: string
+  quiz_id?: string | null
+  awarded_at: string
 }

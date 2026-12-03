@@ -79,6 +79,17 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
           })
         }
 
+        // Surface Public Guru Directory link if enabled for current role and not yet added in dynamic_menus
+        if (
+          isMenuVisible('public_guru_directory') &&
+          !menuItems.some((item) => item.href === '/gurus' || item.href === '/teachers')
+        ) {
+          menuItems.push({
+            name: 'Gurus',
+            href: '/gurus',
+          })
+        }
+
         setNavLinks(menuItems)
       } catch (error) {
         console.error('Failed to load header menu:', error)

@@ -15,11 +15,12 @@ import {
   createCourseSchedule,
   deleteCourseSchedule,
   getCourseSchedules,
+  updateCourseSchedule,
 } from '../../lib/api/schedules'
 import { getCourses } from '../../lib/api/courses'
 import { getBatches } from '../../lib/api/batches'
 import { getAllTeachers } from '../../lib/api/users'
-import MasterCalendarView from '../schedule/MasterCalendarView'
+import MasterCalendarView, { type CalendarGranularity } from '../schedule/MasterCalendarView'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/Card'
 import { Button } from '../ui/Button'
 
@@ -36,6 +37,7 @@ export const ScheduleManagement: React.FC = () => {
   const [teachers, setTeachers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [calendarView, setCalendarView] = useState<CalendarGranularity>('week')
 
   // Manual session creation
   const [courseId, setCourseId] = useState('')
@@ -50,6 +52,11 @@ export const ScheduleManagement: React.FC = () => {
   // Auto-generate active batch form
   const [genEndDate, setGenEndDate] = useState('')
   const [genDays, setGenDays] = useState<number[]>([6]) // Saturday default
+
+  // Selected session edit state
+  const [editDate, setEditDate] = useState('')
+  const [editStartTime, setEditStartTime] = useState('')
+  const [editEndTime, setEditEndTime] = useState('')
 
   const loadAll = useCallback(async () => {
     setLoading(true)
@@ -94,8 +101,8 @@ export const ScheduleManagement: React.FC = () => {
         batch_id: b.id,
         teacher_id: resolvedTeacherId,
         schedule_date: fallbackDate,
-        start_time: '17:00:00',
-        end_time: '18:30:00',
+        start_time: b.start_time || '17:00:00',
+        end_time: b.end_time || '18:30:00',
         status: 'Scheduled',
         notes: `Derived from ${b.status} batch (${b.name}). Click Sync to persist weekly sessions.`,
         created_at: b.created_at,
@@ -130,6 +137,14 @@ export const ScheduleManagement: React.FC = () => {
     ? calendarSchedules.find((s) => s.id === scheduleId) || null
     : null
 
+  useEffect(() => {
+    if (selectedSchedule) {
+      setEditDate(selectedSchedule.schedule_date)
+      setEditStartTime(selectedSchedule.start_time.slice(0, 5))
+      setEditEndTime(selectedSchedule.end_time.slice(0, 5))
+    }
+  }, [selectedSchedule])
+
   const handleBatchSelect = (selectedBatchId: string) => {
     setBatchId(selectedBatchId)
     const found = batches.find((b) => b.id === selectedBatchId)
@@ -141,12 +156,71 @@ export const ScheduleManagement: React.FC = () => {
         setTeacherId(found.teacher_id)
       }
       if (found.start_date) {
-        setScheduleDate(found.start_date.slice(0, 10))
+        const isoStart = found.start_date.slice(0, 10)
+        setScheduleDate(isoStart)
+        const startDay = new Date(`${isoStart}T00:00:00`).getDay()
+        setGenDays([startDay])
       }
       if (found.end_date) {
         setGenEndDate(found.end_date.slice(0, 10))
       }
+      if (found.start_time) {
+        setStartTime(found.start_time.slice(0, 5))
+      }
+      if (found.end_time) {
+        setEndTime(found.end_time.slice(0, 5))
+      }
     }
+  }
+
+  const handleRescheduleSession = async (
+    session: CourseSchedule,
+    next: { schedule_date: string; start_time?: string; end_time?: string },
+  ) => {
+    const nextStart = next.start_time || session.start_time
+    const nextEnd = next.end_time || session.end_time
+    const res = await updateCourseSchedule(session.id, {
+      teacher_id: session.teacher_id,
+      schedule_date: next.schedule_date,
+      start_time: nextStart,
+      end_time: nextEnd,
+    })
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success(
+      `Session moved to ${next.schedule_date} (${nextStart.slice(0, 5)}–${nextEnd.slice(0, 5)})`,
+    )
+    await loadAll()
+  }
+
+  const handleSaveSelectedSession = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedSchedule || selectedSchedule.id.startsWith('preview-')) return
+    if (!editDate || !editStartTime || !editEndTime) {
+      toast.error('Date, start time, and end time are required.')
+      return
+    }
+    if (editEndTime <= editStartTime) {
+      toast.error('End time must be after start time.')
+      return
+    }
+    setSubmitting(true)
+    const res = await updateCourseSchedule(selectedSchedule.id, {
+      teacher_id: selectedSchedule.teacher_id,
+      schedule_date: editDate,
+      start_time: `${editStartTime}:00`,
+      end_time: `${editEndTime}:00`,
+    })
+    setSubmitting(false)
+    if (res.error) {
+      toast.error(res.error)
+      return
+    }
+    toast.success('Session schedule updated')
+    navigate('/admin/schedule')
+    await loadAll()
   }
 
   const handleSyncAllBatches = async () => {
@@ -169,6 +243,8 @@ export const ScheduleManagement: React.FC = () => {
         ? batch.end_date.slice(0, 10)
         : new Date(new Date(start).getTime() + 28 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
       const startDay = new Date(`${start}T00:00:00`).getDay()
+      const batchStartTime = batch.start_time ? batch.start_time.slice(0, 5) : startTime
+      const batchEndTime = batch.end_time ? batch.end_time.slice(0, 5) : endTime
       const res = await autoGenerateBatchSchedules({
         course_id: resolvedCourseId,
         batch_id: batch.id,
@@ -176,8 +252,8 @@ export const ScheduleManagement: React.FC = () => {
         start_date: start,
         end_date: end,
         days_of_week: [startDay],
-        start_time: startTime,
-        end_time: endTime,
+        start_time: batchStartTime,
+        end_time: batchEndTime,
       })
       totalCreated += res.createdCount
     }
@@ -427,12 +503,15 @@ export const ScheduleManagement: React.FC = () => {
         </CardContent>
       </Card>
 
-      {loading ? (
+      {loading && schedules.length === 0 && batches.length === 0 ? (
         <div className="text-center py-8 text-gray-500">Loading master calendar...</div>
       ) : (
         <MasterCalendarView
           schedules={calendarSchedules}
+          view={calendarView}
+          onViewChange={setCalendarView}
           onSelectSchedule={(s) => navigate(`/admin/schedule/${s.id}`)}
+          onRescheduleSession={handleRescheduleSession}
         />
       )}
 
@@ -461,14 +540,54 @@ export const ScheduleManagement: React.FC = () => {
                 <XMarkIcon className="h-5 w-5 text-gray-500" />
               </button>
             </div>
-            <div className="space-y-1.5 text-sm text-gray-700">
-              <div>
-                <strong>Date:</strong> {selectedSchedule.schedule_date}
-              </div>
-              <div>
-                <strong>Time:</strong> {selectedSchedule.start_time.slice(0, 5)} –{' '}
-                {selectedSchedule.end_time.slice(0, 5)}
-              </div>
+            <form onSubmit={handleSaveSelectedSession} className="space-y-3 text-sm text-gray-700">
+              {!selectedSchedule.id.startsWith('preview-') ? (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={editDate}
+                      onChange={(e) => setEditDate(e.target.value)}
+                      className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">
+                        Start Time
+                      </label>
+                      <input
+                        type="time"
+                        value={editStartTime}
+                        onChange={(e) => setEditStartTime(e.target.value)}
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">
+                        End Time
+                      </label>
+                      <input
+                        type="time"
+                        value={editEndTime}
+                        onChange={(e) => setEditEndTime(e.target.value)}
+                        className="w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm"
+                      />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <strong>Date:</strong> {selectedSchedule.schedule_date}
+                  </div>
+                  <div>
+                    <strong>Time:</strong> {selectedSchedule.start_time.slice(0, 5)} –{' '}
+                    {selectedSchedule.end_time.slice(0, 5)}
+                  </div>
+                </>
+              )}
               <div>
                 <strong>Teacher:</strong> {selectedSchedule.teacher?.full_name || 'TBA'}
               </div>
@@ -480,25 +599,38 @@ export const ScheduleManagement: React.FC = () => {
                   {selectedSchedule.notes}
                 </div>
               )}
-            </div>
-            <div className="flex items-center justify-between pt-2">
-              {!selectedSchedule.id.startsWith('preview-') ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleDelete(selectedSchedule.id)}
-                  className="text-red-600 border-red-200 hover:bg-red-50 flex items-center gap-1"
-                >
-                  <TrashIcon className="h-4 w-4" />
-                  Delete Session
-                </Button>
-              ) : (
-                <span className="text-xs text-gray-500">Preview from Batch</span>
-              )}
-              <Button size="sm" onClick={() => navigate('/admin/schedule')}>
-                Close
-              </Button>
-            </div>
+              <div className="flex items-center justify-between pt-2">
+                {!selectedSchedule.id.startsWith('preview-') ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleDelete(selectedSchedule.id)}
+                    className="text-red-600 border-red-200 hover:bg-red-50 flex items-center gap-1"
+                  >
+                    <TrashIcon className="h-4 w-4" />
+                    Delete Session
+                  </Button>
+                ) : (
+                  <span className="text-xs text-gray-500">Preview from Batch</span>
+                )}
+                <div className="flex items-center gap-2">
+                  {!selectedSchedule.id.startsWith('preview-') && (
+                    <Button type="submit" size="sm" disabled={submitting}>
+                      {submitting ? 'Saving...' : 'Save Changes'}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate('/admin/schedule')}
+                  >
+                    Close
+                  </Button>
+                </div>
+              </div>
+            </form>
           </div>
         </div>
       )}

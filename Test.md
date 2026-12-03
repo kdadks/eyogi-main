@@ -493,3 +493,118 @@ When any test fails, document the failure using this standard format in agent ou
   - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.30s and synced to `public/ssh-app/`).
   - Live Supabase profile lookup (`ilike('email', 'swetajain1@gmail.com')`): **PASS** — matched `Swetajain1@gmail.com` (`id: 7b1b7ee4-da6e-4a93-a19a-d4bcbaeadbe4`, `role: parent`, `status: active`).
   - Live Supabase `role_permissions` check: Confirmed `role = 'parent'` has 17 rows under `SUPABASE_SECRET_KEY`, whereas authenticated `parent` JWT returned 0 rows under current RLS; server-side fallback in `/api/ssh/auth/login` + `/api/ssh/auth/permissions` and SQL migration [20261203_fix_role_permissions_rls.sql](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/migrations/20261203_fix_role_permissions_rls.sql) added.
+
+---
+
+### 📋 Batch Start/End Time & Schedule Integration Verification (Dec 3, 2026)
+
+#### TC-SSH-BATCH-TIME-01: Batch Creation, Edit & View with Start/End Time
+- **Target**: [BatchModal.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/BatchModal.tsx), [BatchManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/BatchManagement.tsx), [batches.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/batches.ts)
+- **Checks**:
+  - Start Time and End Time inputs render in Create/Edit modal; `end_time <= start_time` shows validation error; inactive batches save cleanly without time.
+  - Batch cards and the View Batch modal display Start Date, End Date, and Batch Timing (`start_time – end_time`) separately.
+
+#### TC-SSH-BATCH-TIME-02: Course Schedule Uses Batch Time
+- **Target**: [ScheduleManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/ScheduleManagement.tsx), [schedules.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/schedules.ts)
+- **Checks**:
+  - Selecting a batch in Schedule Management populates `startTime` and `endTime` from `batch.start_time`/`batch.end_time`; preview and Sync Unscheduled Batches use batch times when present; updating a batch's timing in Batch Management propagates to all `Scheduled` `course_schedules` rows for that batch.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npm run test -- --run`: **PASS** (8 test files, 24 tests passed).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.23s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 Admin Sidebar & Route `visible_from` Enforcement Verification (Dec 3, 2026)
+
+#### TC-SSH-PERM-VIS-01: Future `visible_from` Hides Menu & Gates Route for `business_admin`
+- **Target**: [usePermissions.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/hooks/usePermissions.ts), [AdminSidebar.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/AdminSidebar.tsx), [App.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/App.tsx)
+- **Checks**:
+  - When `business_admin` has `visible_from` in the future (e.g. `2026-12-15`) for `teacher_availability` (`availability.manage`) or `course_schedule_management` (`schedule.manage`), `usePermissions` returns `false` for `canAccessResource` and `canShowInMenu`.
+  - `AdminSidebar` hides `Teacher Availability` and `Course Schedule`, and direct route access is blocked by `<FeatureGate>`.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npx eslint src/hooks/usePermissions.ts src/components/admin/AdminSidebar.tsx src/App.tsx`: **PASS** (0 errors, 0 warnings).
+  - `cd src/SSH && npm run test -- --run`: **PASS** (8 test files, 24 tests passed).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.55s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 Phase 2 Modules 4, 6 & 7 + Module 12 Verification (Dec 3, 2026)
+
+#### TC-SSH-MOD4-01: Public Guru Directory & Admin CRUD (`/gurus`, `/gurus/:slug`, `/admin/gurus`)
+- **Target**: [GurusPage.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/pages/GurusPage.tsx), [GuruManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/GuruManagement.tsx), [gurus.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/gurus.ts)
+- **Checks**:
+  - `generateGuruStructuredData` outputs valid JSON-LD `Person` schema; routes and Header/Footer **Gurus** (`/gurus`) links are gated by `public_guru_directory` (`gurus.read`); `GuruManagement` links/syncs existing teachers from `profiles`.
+
+#### TC-SSH-MOD6-01: Bidirectional Feedback Engine (`/admin/feedback`)
+- **Target**: [FeedbackHub.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/feedback/FeedbackHub.tsx), [feedback.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/feedback.ts)
+- **Checks**:
+  - Supports Teacher-to-Student evaluative feedback and Parent-to-Course quality feedback, gated by `bidirectional_feedback` (`feedback.manage`).
+
+#### TC-SSH-MOD7-01: Quiz Management, Active-Batch Lock & `>80%` Auto-Badges (`/admin/quizzes`, `/quizzes/:quizId`)
+- **Target**: [QuizManager.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/quiz/QuizManager.tsx), [QuizRunnerPage.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/pages/QuizRunnerPage.tsx), [quizzes.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/quizzes.ts)
+- **Checks**:
+  - `publishQuizToBatch` rejects inactive batches with `'Quizzes can only be sent to active batches'`.
+  - `gradeQuizAttempt` auto-calculates score and awards `EXCELLENCE_80_PLUS` badge strictly when `percentage > 80`.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npx eslint ...`: **PASS** (0 errors, 0 warnings across all 13 new/modified files).
+  - `cd src/SSH && npm run test -- --run`: **PASS** (9 test files, 27 tests passed, including 3 new tests in [modules4_6_7.test.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/__tests__/modules4_6_7.test.ts)).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.48s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 Schedule Drag-and-Drop & Default Recurring Batch Day Verification (Dec 3, 2026)
+
+#### TC-SSH-SCHED-DND-01: Drag-and-Drop Session Rescheduling (`/ssh-app/admin/schedule`)
+- **Target**: [MasterCalendarView.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/schedule/MasterCalendarView.tsx), [ScheduleManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/ScheduleManagement.tsx)
+- **Checks**:
+  - Dragging a session chip onto another day in Week/Month view updates `schedule_date` via `updateCourseSchedule`.
+  - Dragging a session chip onto an hour slot in Day view updates `start_time` and shifts `end_time` preserving duration.
+  - Clicking a session opens `/admin/schedule/:scheduleId` with editable Date, Start Time, and End Time inputs; saving or rescheduling in `month` (or `day`/`year`) view preserves the active calendar mode, while navigating away or logging out resets to `week` on next visit.
+
+#### TC-SSH-BATCH-RECUR-01: Default Recurring Day from Batch `start_date`
+- **Target**: [BatchModal.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/BatchModal.tsx), [ScheduleManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/ScheduleManagement.tsx)
+- **Checks**:
+  - Selecting a batch in Schedule Management defaults `genDays` to `start_date`'s day of week.
+  - Saving an active/in-progress batch with `start_date`, `end_date`, `start_time`, `end_time`, teacher, and course auto-generates weekly recurring sessions on `start_date`'s day of week until `end_date` when none exist.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npx eslint src/components/schedule/MasterCalendarView.tsx src/components/admin/ScheduleManagement.tsx src/components/admin/BatchModal.tsx`: **PASS** (0 errors).
+  - `cd src/SSH && npm run test -- --run`: **PASS** (8 test files, 24 tests passed).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.23s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 Admin Sidebar & Route `visible_from` Enforcement Verification (Dec 3, 2026)
+
+#### TC-SSH-PERM-VIS-01: Future `visible_from` Hides Menu & Gates Route for `business_admin`
+- **Target**: [usePermissions.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/hooks/usePermissions.ts), [AdminSidebar.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/AdminSidebar.tsx), [App.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/App.tsx)
+- **Checks**:
+  - When `business_admin` has `visible_from` in the future (e.g. `2026-12-15`) for `teacher_availability` (`availability.manage`) or `course_schedule_management` (`schedule.manage`), `usePermissions` returns `false` for `canAccessResource` and `canShowInMenu`.
+  - `AdminSidebar` hides `Teacher Availability` and `Course Schedule`, and direct route access is blocked by `<FeatureGate>`.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npx eslint src/hooks/usePermissions.ts src/components/admin/AdminSidebar.tsx src/App.tsx`: **PASS** (0 errors, 0 warnings).
+  - `cd src/SSH && npm run test -- --run`: **PASS** (8 test files, 24 tests passed).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.55s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 Phase 2 Modules 4, 6 & 7 + Module 12 Verification (Dec 3, 2026)
+
+#### TC-SSH-MOD4-01: Public Guru Directory & Admin CRUD (`/gurus`, `/gurus/:slug`, `/admin/gurus`)
+- **Target**: [GurusPage.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/pages/GurusPage.tsx), [GuruManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/GuruManagement.tsx), [gurus.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/gurus.ts)
+- **Checks**:
+  - `generateGuruStructuredData` outputs valid JSON-LD `Person` schema; routes and Header/Footer **Gurus** (`/gurus`) links are gated by `public_guru_directory` (`gurus.read`); `GuruManagement` links/syncs existing teachers from `profiles`.
+
+#### TC-SSH-MOD6-01: Bidirectional Feedback Engine (`/admin/feedback`)
+- **Target**: [FeedbackHub.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/feedback/FeedbackHub.tsx), [feedback.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/feedback.ts)
+- **Checks**:
+  - Supports Teacher-to-Student evaluative feedback and Parent-to-Course quality feedback, gated by `bidirectional_feedback` (`feedback.manage`).
+
+#### TC-SSH-MOD7-01: Quiz Management, Active-Batch Lock & `>80%` Auto-Badges (`/admin/quizzes`, `/quizzes/:quizId`)
+- **Target**: [QuizManager.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/quiz/QuizManager.tsx), [QuizRunnerPage.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/pages/QuizRunnerPage.tsx), [quizzes.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/quizzes.ts)
+- **Checks**:
+  - `publishQuizToBatch` rejects inactive batches with `'Quizzes can only be sent to active batches'`.
+  - `gradeQuizAttempt` auto-calculates score and awards `EXCELLENCE_80_PLUS` badge strictly when `percentage > 80`.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npx eslint ...`: **PASS** (0 errors, 0 warnings across all 13 new/modified files).
+  - `cd src/SSH && npm run test -- --run`: **PASS** (9 test files, 27 tests passed, including 3 new tests in [modules4_6_7.test.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/__tests__/modules4_6_7.test.ts)).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.48s and synced to `public/ssh-app/`).

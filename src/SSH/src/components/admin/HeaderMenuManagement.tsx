@@ -606,6 +606,7 @@ export default function HeaderMenuManagement() {
                       <option value="/about|About">About (/about)</option>
                       <option value="/courses|Courses">Courses (/courses)</option>
                       <option value="/gurukuls|Gurukuls">Gurukuls (/gurukuls)</option>
+                      <option value="/gurus|Gurus">Gurus Directory (/gurus)</option>
                       <option value="/schedule|Live Schedule">Live Course Schedule (/schedule)</option>
                       <option value="/contact|Contact">Contact (/contact)</option>
                     </select>

@@ -31,6 +31,9 @@ export async function getBatches(filters?: {
         is_active,
         start_date,
         end_date,
+        start_time,
+        end_time,
+        max_students,
         created_at,
         updated_at,
         gurukul:gurukuls (id, name, slug),
@@ -285,6 +288,23 @@ export async function updateBatch(id: string, updates: Partial<Batch>): Promise<
     if (error) {
       console.error('Error updating batch:', error)
       throw new Error('Failed to update batch')
+    }
+
+    // Propagate updated batch timing to any Scheduled course_schedules for this batch
+    if (updates.start_time && updates.end_time) {
+      const { error: schedSyncError } = await supabaseAdmin
+        .from('course_schedules')
+        .update({
+          start_time: updates.start_time,
+          end_time: updates.end_time,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('batch_id', id)
+        .eq('status', 'Scheduled')
+
+      if (schedSyncError) {
+        console.warn('Failed to sync batch timing to course_schedules:', schedSyncError)
+      }
     }
 
     // Fetch the course assigned to this batch

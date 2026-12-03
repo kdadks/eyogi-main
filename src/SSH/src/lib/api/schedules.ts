@@ -25,7 +25,7 @@ export async function getCourseSchedules(filters?: {
       `
       *,
       course:courses(id, title, slug, delivery_method, gurukul_id, max_students),
-      batch:batches(id, name, max_students, is_active, status),
+      batch:batches(id, name, max_students, is_active, status, start_time, end_time),
       teacher:profiles!course_schedules_teacher_id_fkey(id, full_name, email)
     `,
     )

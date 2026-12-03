@@ -10,6 +10,8 @@ import {
   UserGroupIcon,
   BookOpenIcon,
   CalendarIcon,
+  ClockIcon,
+  EyeIcon,
   AcademicCapIcon,
   QueueListIcon,
 } from '@heroicons/react/24/outline'
@@ -44,6 +46,7 @@ const BatchManagement: React.FC = () => {
   const [showStudentModal, setShowStudentModal] = useState(false)
   const [showCourseModal, setShowCourseModal] = useState(false)
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null)
+  const [viewingBatch, setViewingBatch] = useState<Batch | null>(null)
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null)
   const [confirmDialog, setConfirmDialog] = useState<{
     isOpen: boolean
@@ -369,12 +372,22 @@ const BatchManagement: React.FC = () => {
                         )}
 
                         <div className="flex items-center text-sm text-gray-600">
-                          <CalendarIcon className="h-4 w-4 mr-2" />
+                          <CalendarIcon className="h-4 w-4 mr-2 shrink-0" />
                           <span>
-                            {batch.start_date ? formatDate(batch.start_date) : 'TBD'} -{' '}
+                            {batch.start_date ? formatDate(batch.start_date) : 'TBD'} –{' '}
                             {batch.end_date ? formatDate(batch.end_date) : 'TBD'}
                           </span>
                         </div>
+
+                        {(batch.start_time || batch.end_time) && (
+                          <div className="flex items-center text-sm text-gray-600">
+                            <ClockIcon className="h-4 w-4 mr-2 shrink-0" />
+                            <span>
+                              Batch Timing: {batch.start_time ? batch.start_time.slice(0, 5) : 'TBD'} –{' '}
+                              {batch.end_time ? batch.end_time.slice(0, 5) : 'TBD'}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="flex items-center justify-between text-sm text-gray-600">
                           <div className="flex items-center">
@@ -394,6 +407,16 @@ const BatchManagement: React.FC = () => {
                         )}
 
                         <div className="flex flex-wrap gap-2 pt-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setViewingBatch(batch)}
+                            className="flex items-center space-x-1"
+                          >
+                            <EyeIcon className="h-3 w-3" />
+                            <span>View</span>
+                          </Button>
+
                           {canUpdate && (
                             <Button
                               variant="outline"
@@ -502,6 +525,80 @@ const BatchManagement: React.FC = () => {
       )}
 
       {/* Modals */}
+      {viewingBatch && (
+        <div className="fixed inset-0 backdrop-blur-sm bg-black/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h3 className="text-lg font-semibold text-gray-900">{viewingBatch.name}</h3>
+              <button
+                type="button"
+                onClick={() => setViewingBatch(null)}
+                className="text-gray-400 hover:text-gray-600 cursor-pointer"
+                aria-label="Close batch details"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-2 text-sm text-gray-700">
+              <p>
+                <strong>Gurukul:</strong> {viewingBatch.gurukul?.name || 'Unknown Gurukul'}
+              </p>
+              <p>
+                <strong>Status:</strong> {formatStatus(viewingBatch.status)}
+              </p>
+              <p>
+                <strong>Teacher:</strong> {viewingBatch.teacher?.full_name || 'Unassigned'}
+              </p>
+              <p>
+                <strong>Start Date:</strong>{' '}
+                {viewingBatch.start_date ? formatDate(viewingBatch.start_date) : 'TBD'}
+              </p>
+              <p>
+                <strong>End Date:</strong>{' '}
+                {viewingBatch.end_date ? formatDate(viewingBatch.end_date) : 'TBD'}
+              </p>
+              <p>
+                <strong>Batch Timing:</strong>{' '}
+                {viewingBatch.start_time || viewingBatch.end_time
+                  ? `${viewingBatch.start_time ? viewingBatch.start_time.slice(0, 5) : 'TBD'} – ${
+                      viewingBatch.end_time ? viewingBatch.end_time.slice(0, 5) : 'TBD'
+                    }`
+                  : 'Not set'}
+              </p>
+              <p>
+                <strong>Max Students:</strong> {viewingBatch.max_students ?? 'Unlimited'}
+              </p>
+              {viewingBatch.description && (
+                <div>
+                  <strong>Description:</strong>
+                  <div
+                    className="mt-1 text-gray-600"
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(viewingBatch.description) }}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              {canUpdate && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const b = viewingBatch
+                    setViewingBatch(null)
+                    handleEditBatch(b)
+                  }}
+                >
+                  Edit Batch
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setViewingBatch(null)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showBatchModal && (
         <BatchModal
           batch={editingBatch}

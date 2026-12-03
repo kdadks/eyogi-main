@@ -125,6 +125,12 @@ export default function ContentManagement() {
       editorTab: 'schedule-cms',
       featureKey: 'live_course_schedule',
     },
+    {
+      title: 'Public Guru / Teachers Directory',
+      path: '/gurus',
+      description: 'Public Guru directory (/gurus, /teachers) with SEO modal overlays',
+      featureKey: 'public_guru_directory',
+    },
   ]
 
   const filteredBuiltInPages = builtInPublicPages.filter((p) => {

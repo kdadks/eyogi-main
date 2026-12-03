@@ -1,8 +1,9 @@
 'use client'
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getMenuItemsFromDB, MenuItemType } from '../../lib/api/menus'
+import { getMenuItemsFromDB } from '../../lib/api/menus'
 import { getSocialMediaLinksFromDB, SocialMediaLink } from '../../lib/api/socialMedia'
+import { usePermissions } from '../../contexts/PermissionContext'
 import { Facebook, Linkedin, Twitter, Youtube, Instagram } from 'lucide-react'
 
 interface FooterSection {
@@ -16,6 +17,7 @@ export default function FooterDynamic() {
   const [socialLinks, setSocialLinks] = useState<SocialMediaLink[]>([])
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
+  const { isMenuVisible } = usePermissions()
 
   const handleLinkClick = (href: string) => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -61,14 +63,39 @@ export default function FooterDynamic() {
 
             return {
               title: parent.label || parent.title,
-              links: children.map((child) => ({
-                name: child.label || child.title,
-                href: child.url || child.href || '/',
-                target: child.openInNewTab ? '_blank' : '_self',
-                isChild: true,
-              })),
+              links: children
+                .map((child) => ({
+                  name: child.label || child.title,
+                  href: child.url || child.href || '/',
+                  target: child.openInNewTab ? '_blank' : '_self',
+                  isChild: true,
+                }))
+                .filter((link) => {
+                  if (link.href === '/schedule' || link.href.startsWith('/schedule/')) {
+                    return isMenuVisible('live_course_schedule')
+                  }
+                  if (link.href === '/gurus' || link.href === '/teachers') {
+                    return isMenuVisible('public_guru_directory')
+                  }
+                  return true
+                }),
             }
           })
+
+        // Surface Gurus link in footer if enabled and not already configured in dynamic_menus
+        const hasGurusLink = sections.some((sec) =>
+          sec.links.some((l) => l.href === '/gurus' || l.href === '/teachers'),
+        )
+        if (isMenuVisible('public_guru_directory') && !hasGurusLink) {
+          if (sections.length > 0) {
+            sections[0].links.push({ name: 'Gurus', href: '/gurus', isChild: true })
+          } else {
+            sections.push({
+              title: 'Explore',
+              links: [{ name: 'Gurus', href: '/gurus', isChild: true }],
+            })
+          }
+        }
 
         setFooterSections(sections)
 
@@ -84,7 +111,7 @@ export default function FooterDynamic() {
     }
 
     loadFooterData()
-  }, [])
+  }, [isMenuVisible])
 
   if (loading) {
     return null

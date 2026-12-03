@@ -12,6 +12,7 @@ import ProtectedRoute from './components/auth/ProtectedRoute'
 import CookieConsentBanner from './components/tracking/CookieConsentBanner'
 import PageTracker from './components/tracking/PageTracker'
 import WhatsAppStickyButton from './components/layout/WhatsAppStickyButton'
+import { FeatureGate } from './components/common/FeatureGate'
 
 // Lazy load SSH Website Components
 const HomePage = lazy(() => import('./pages/HomePage'))
@@ -69,6 +70,11 @@ const TeacherAvailabilityManager = lazy(
 const TeacherAdminDashboard = lazy(
   () => import('./components/teacher-admin/TeacherAdminDashboard'),
 )
+const GurusPage = lazy(() => import('./pages/GurusPage'))
+const GuruManagement = lazy(() => import('./components/admin/GuruManagement'))
+const FeedbackHub = lazy(() => import('./components/feedback/FeedbackHub'))
+const QuizManager = lazy(() => import('./components/quiz/QuizManager'))
+const QuizRunnerPage = lazy(() => import('./pages/QuizRunnerPage'))
 // Loading component
 const LoadingFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-white to-red-50">
@@ -125,6 +131,40 @@ function App() {
             <Route path="/courses" element={<CoursesPage />} />
             <Route path="/schedule" element={<PublicSchedulePage />} />
             <Route path="/schedule/:scheduleId" element={<PublicSchedulePage />} />
+            <Route
+              path="/gurus"
+              element={
+                <FeatureGate featureKey="public_guru_directory">
+                  <GurusPage />
+                </FeatureGate>
+              }
+            />
+            <Route
+              path="/gurus/:slug"
+              element={
+                <FeatureGate featureKey="public_guru_directory">
+                  <GurusPage />
+                </FeatureGate>
+              }
+            />
+            <Route
+              path="/teachers"
+              element={
+                <FeatureGate featureKey="public_guru_directory">
+                  <GurusPage />
+                </FeatureGate>
+              }
+            />
+            <Route
+              path="/quizzes/:quizId"
+              element={
+                <ProtectedRoute>
+                  <FeatureGate featureKey="quiz_management">
+                    <QuizRunnerPage />
+                  </FeatureGate>
+                </ProtectedRoute>
+              }
+            />
             <Route path="/gurukuls" element={<GurukulPage />} />
             <Route path="/quiz-answer" element={<QuizAnswerPage />} />
             {/* Legal Pages Route */}
@@ -244,9 +284,54 @@ function App() {
               <Route path="media" element={<MediaManagement />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="batches" element={<BatchManagement />} />
-              <Route path="schedule" element={<ScheduleManagement />} />
-              <Route path="schedule/:scheduleId" element={<ScheduleManagement />} />
-              <Route path="availability" element={<TeacherAvailabilityManager />} />
+              <Route
+                path="schedule"
+                element={
+                  <FeatureGate featureKey="course_schedule_management">
+                    <ScheduleManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="schedule/:scheduleId"
+                element={
+                  <FeatureGate featureKey="course_schedule_management">
+                    <ScheduleManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="availability"
+                element={
+                  <FeatureGate featureKey="teacher_availability">
+                    <TeacherAvailabilityManager />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="gurus"
+                element={
+                  <FeatureGate featureKey="public_guru_directory">
+                    <GuruManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="feedback"
+                element={
+                  <FeatureGate featureKey="bidirectional_feedback">
+                    <FeedbackHub mode="admin" />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="quizzes"
+                element={
+                  <FeatureGate featureKey="quiz_management">
+                    <QuizManager mode="admin" />
+                  </FeatureGate>
+                }
+              />
               <Route path="students" element={<StudentManagement />} />
               <Route path="teachers" element={<TeacherManagement />} />
               <Route path="teachers/:teacherId" element={<TeacherDetailView />} />

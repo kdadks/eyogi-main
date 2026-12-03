@@ -45,10 +45,12 @@ export function usePermissions() {
       try {
         setIsLoadingMenuVisibility(true)
 
-        // Fetch role permissions with menu visibility
+        // Fetch role permissions with menu visibility, enabled state, and scheduled go-live
         const { data, error } = await supabaseAdmin
           .from('role_permissions')
-          .select('permission_id, menu_visible, permissions(resource, action)')
+          .select(
+            'permission_id, is_enabled, menu_visible, visible_from, permissions(resource, action)',
+          )
           .eq('role', activeRole)
 
         if (error) {
@@ -59,14 +61,27 @@ export function usePermissions() {
         // Build maps for both menu visibility and permissions
         const visibilityMap: Record<string, boolean> = {}
         const permissionsMap: Record<string, boolean> = {}
+        const nowMs = Date.now()
 
-        data?.forEach((rp: any) => {
-          if (rp.permissions) {
-            const key = `${rp.permissions.resource}.${rp.permissions.action}`
-            visibilityMap[key] = rp.menu_visible ?? true
-            permissionsMap[key] = true // This role has this permission
-          }
-        })
+        data?.forEach(
+          (rp: {
+            is_enabled?: boolean | null
+            menu_visible?: boolean | null
+            visible_from?: string | null
+            permissions?: { resource?: string; action?: string } | Array<{ resource?: string; action?: string }> | null
+          }) => {
+            const perm = Array.isArray(rp.permissions) ? rp.permissions[0] : rp.permissions
+            if (perm?.resource && perm?.action) {
+              const key = `${perm.resource.toLowerCase()}.${perm.action}`
+              const isEnabled = rp.is_enabled !== false
+              const isPastVisibleFrom =
+                !rp.visible_from || new Date(rp.visible_from).getTime() <= nowMs
+              const isActiveNow = isEnabled && isPastVisibleFrom
+              visibilityMap[key] = isActiveNow && (rp.menu_visible ?? true)
+              permissionsMap[key] = isActiveNow
+            }
+          },
+        )
 
         setMenuVisibilityMap(visibilityMap)
         setRolePermissionsMap(permissionsMap)
