@@ -26,6 +26,7 @@ import {
 import toast from 'react-hot-toast'
 import { usePermissions } from '../../contexts/PermissionContext'
 import { supabaseAdmin } from '../../lib/supabase'
+import { syncFeatureCatalogToDatabase } from '../../lib/featureFlags'
 
 interface Permission {
   id: string
@@ -34,11 +35,6 @@ interface Permission {
   icon: React.ReactNode
   resource: string
   action: string
-}
-
-interface RolePermission {
-  permission_id: string
-  menu_visible: boolean
 }
 // Icon mapping for different resources
 const getIconForResource = (resource: string): React.ReactNode => {
@@ -71,20 +67,47 @@ const getIconForResource = (resource: string): React.ReactNode => {
       return <AlertCircle className="h-4 w-4" />
   }
 }
-const ROLE_DEFAULTS = {
-  admin: [],
-  business_admin: [],
-  teacher: [],
+const ROLE_DEFAULTS: Record<string, string[]> = {
+  public: [],
   student: [],
   parent: [],
+  teacher: [],
+  teacher_admin: [],
+  business_admin: [],
+  admin: [],
 }
 
 const ROLE_MENU_DEFAULTS: Record<string, Record<string, boolean>> = {
-  admin: {},
-  business_admin: {},
-  teacher: {},
+  public: {},
   student: {},
   parent: {},
+  teacher: {},
+  teacher_admin: {},
+  business_admin: {},
+  admin: {},
+}
+
+const ROLE_SCHEDULE_DEFAULTS: Record<string, Record<string, string | null>> = {
+  public: {},
+  student: {},
+  parent: {},
+  teacher: {},
+  teacher_admin: {},
+  business_admin: {},
+  admin: {},
+}
+
+const formatRoleLabel = (role: string): string => {
+  switch (role) {
+    case 'public':
+      return 'Public'
+    case 'business_admin':
+      return 'Business Admin'
+    case 'teacher_admin':
+      return 'Teacher Admin'
+    default:
+      return role.charAt(0).toUpperCase() + role.slice(1).toLowerCase()
+  }
 }
 
 export default function AdminPermissionManagement() {
@@ -92,11 +115,14 @@ export default function AdminPermissionManagement() {
   const [rolePermissions, setRolePermissions] = useState<Record<string, string[]>>(ROLE_DEFAULTS)
   const [menuVisibility, setMenuVisibility] =
     useState<Record<string, Record<string, boolean>>>(ROLE_MENU_DEFAULTS)
-  const [selectedRole, setSelectedRole] = useState<string>('business_admin')
+  const [visibleFromMap, setVisibleFromMap] =
+    useState<Record<string, Record<string, string | null>>>(ROLE_SCHEDULE_DEFAULTS)
+  const [selectedRole, setSelectedRole] = useState<string>('public')
   const [loading, setLoading] = useState(false)
+  const [syncingCatalog, setSyncingCatalog] = useState(false)
   const [hasChanges, setHasChanges] = useState(false)
   const [isLoadingData, setIsLoadingData] = useState(true)
-  const { canAccess } = usePermissions()
+  const { canAccess, isSuperAdmin, refreshFeatureFlags } = usePermissions()
   // Load permissions from database
   const loadPermissions = async () => {
     try {
@@ -113,10 +139,10 @@ export default function AdminPermissionManagement() {
         throw permError
       }
 
-      // Load all role permissions with menu visibility
+      // Load all role permissions with menu visibility and scheduled visibility
       const { data: rolePermData, error: roleError } = await supabaseAdmin
         .from('role_permissions')
-        .select('id, role, permission_id, menu_visible, created_at')
+        .select('id, role, permission_id, menu_visible, is_enabled, visible_from, created_at')
 
       if (roleError) {
         console.error('Error loading role permissions:', roleError)
@@ -137,34 +163,58 @@ export default function AdminPermissionManagement() {
 
       // Group role permissions by role
       const rolePermissionMap: Record<string, string[]> = {
-        admin: [],
-        business_admin: [],
-        teacher: [],
+        public: [],
         student: [],
         parent: [],
+        teacher: [],
+        teacher_admin: [],
+        business_admin: [],
+        admin: [],
       }
 
       // Track menu visibility for each role and permission
       const menuVisibilityMap: Record<string, Record<string, boolean>> = {
-        admin: {},
-        business_admin: {},
-        teacher: {},
+        public: {},
         student: {},
         parent: {},
+        teacher: {},
+        teacher_admin: {},
+        business_admin: {},
+        admin: {},
+      }
+
+      const scheduleMap: Record<string, Record<string, string | null>> = {
+        public: {},
+        student: {},
+        parent: {},
+        teacher: {},
+        teacher_admin: {},
+        business_admin: {},
+        admin: {},
       }
 
       // Map role permissions and menu visibility
       ;(rolePermData || []).forEach(
-        (rp: { role: string; permission_id: string; menu_visible: boolean }) => {
+        (rp: {
+          role: string
+          permission_id: string
+          menu_visible: boolean
+          is_enabled?: boolean
+          visible_from?: string | null
+        }) => {
           if (rolePermissionMap[rp.role]) {
-            rolePermissionMap[rp.role].push(rp.permission_id)
+            if (rp.is_enabled !== false) {
+              rolePermissionMap[rp.role].push(rp.permission_id)
+            }
             menuVisibilityMap[rp.role][rp.permission_id] = rp.menu_visible ?? true
+            scheduleMap[rp.role][rp.permission_id] = rp.visible_from ?? null
           }
         },
       )
 
       setRolePermissions(rolePermissionMap)
       setMenuVisibility(menuVisibilityMap)
+      setVisibleFromMap(scheduleMap)
 
       toast.success(`Loaded ${uiPermissions.length} permissions successfully`)
     } catch (error) {
@@ -176,10 +226,10 @@ export default function AdminPermissionManagement() {
       setIsLoadingData(false)
     }
   }
-  // Save permissions to database
+  // Save permissions to database (Super Admin required for feature toggles)
   const savePermissions = async () => {
-    if (!canAccess('permissions', 'update')) {
-      toast.error("You don't have permission to update permissions")
+    if (!isSuperAdmin && !canAccess('permissions', 'update')) {
+      toast.error("Only Super Admins can update feature toggles and permissions")
       return
     }
     try {
@@ -190,12 +240,15 @@ export default function AdminPermissionManagement() {
         .delete()
         .eq('role', selectedRole)
       if (deleteError) throw deleteError
-      // Insert new role permissions with menu visibility
-      if (rolePermissions[selectedRole].length > 0) {
-        const rolePermissionInserts = rolePermissions[selectedRole].map((permissionId) => ({
+      // Persist all permissions for the selected role with explicit is_enabled, menu_visible, and visible_from
+      if (permissions.length > 0) {
+        const enabledSet = new Set(rolePermissions[selectedRole] || [])
+        const rolePermissionInserts = permissions.map((perm) => ({
           role: selectedRole,
-          permission_id: permissionId,
-          menu_visible: menuVisibility[selectedRole]?.[permissionId] ?? true,
+          permission_id: perm.id,
+          is_enabled: enabledSet.has(perm.id),
+          menu_visible: menuVisibility[selectedRole]?.[perm.id] ?? true,
+          visible_from: visibleFromMap[selectedRole]?.[perm.id] || null,
         }))
         const { error: insertError } = await supabaseAdmin
           .from('role_permissions')
@@ -203,12 +256,44 @@ export default function AdminPermissionManagement() {
         if (insertError) throw insertError
       }
       setHasChanges(false)
-      toast.success(`Permissions saved for ${selectedRole} role`)
+      await refreshFeatureFlags()
+      toast.success(`Feature toggles & permissions saved for ${formatRoleLabel(selectedRole)} role`)
     } catch {
       toast.error('Failed to save permissions to database')
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleSyncFeatureCatalog = async () => {
+    if (!isSuperAdmin) {
+      toast.error('Only Super Admins can sync the feature registry')
+      return
+    }
+    setSyncingCatalog(true)
+    const res = await syncFeatureCatalogToDatabase()
+    setSyncingCatalog(false)
+    if (res.error) {
+      toast.error(`Sync failed: ${res.error}`)
+      return
+    }
+    toast.success(
+      res.inserted > 0
+        ? `Registered ${res.inserted} new features in the permission matrix`
+        : 'All Phase 1 & Phase 2 features are already registered',
+    )
+    await loadPermissions()
+  }
+
+  const handleVisibleFromChange = (permissionId: string, value: string) => {
+    setVisibleFromMap((prev) => ({
+      ...prev,
+      [selectedRole]: {
+        ...prev[selectedRole],
+        [permissionId]: value ? new Date(value).toISOString() : null,
+      },
+    }))
+    setHasChanges(true)
   }
   const { refreshKey } = useRefresh()
 
@@ -308,6 +393,17 @@ export default function AdminPermissionManagement() {
               </CardDescription>
             </div>
             <div className="flex items-center gap-3">
+              {isSuperAdmin && (
+                <Button
+                  onClick={handleSyncFeatureCatalog}
+                  disabled={syncingCatalog || isLoadingData}
+                  className="flex items-center gap-2"
+                  style={{ backgroundColor: '#f97316', color: 'white' }}
+                >
+                  <Shield className="h-4 w-4" />
+                  {syncingCatalog ? 'Syncing...' : 'Sync Feature Registry'}
+                </Button>
+              )}
               <Button
                 onClick={loadPermissions}
                 disabled={isLoadingData}
@@ -319,9 +415,9 @@ export default function AdminPermissionManagement() {
               </Button>
               <Button
                 onClick={savePermissions}
-                disabled={loading || !hasChanges}
+                disabled={loading || !hasChanges || !isSuperAdmin}
                 className="flex items-center gap-2"
-                style={{ backgroundColor: hasChanges ? '#3b82f6' : '#6b7280', color: 'white' }}
+                style={{ backgroundColor: hasChanges && isSuperAdmin ? '#3b82f6' : '#6b7280', color: 'white' }}
               >
                 <Save className="h-4 w-4" />
                 {loading ? 'Saving...' : 'Save Changes'}
@@ -330,7 +426,7 @@ export default function AdminPermissionManagement() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
             {roles.map((role) => {
               const isSelected = selectedRole === role
               const permissionCount = (rolePermissions[role] || []).length
@@ -346,13 +442,14 @@ export default function AdminPermissionManagement() {
                 >
                   <div className="text-center">
                     <div className="font-medium text-gray-900 mb-1">
-                      {role === 'business_admin'
-                        ? 'Business admin'
-                        : role.charAt(0).toUpperCase() + role.slice(1).toLowerCase()}
+                      {formatRoleLabel(role)}
                     </div>
                     <Badge variant={isSelected ? 'default' : 'secondary'} className="text-xs">
-                      {permissionCount} permissions
+                      {permissionCount} enabled
                     </Badge>
+                    {role === 'public' && (
+                      <div className="text-xs text-gray-500 mt-1">Unauthenticated</div>
+                    )}
                     {role === 'business_admin' && (
                       <div className="text-xs text-gray-500 mt-1">Limited admin access</div>
                     )}
@@ -478,10 +575,14 @@ export default function AdminPermissionManagement() {
                   {resourcePermissions.map((permission) => {
                     const isChecked = currentPermissions.includes(permission.id)
                     const isMenuVisible = menuVisibility[selectedRole]?.[permission.id] ?? true
+                    const visibleFromIso = visibleFromMap[selectedRole]?.[permission.id]
+                    const visibleFromLocal = visibleFromIso
+                      ? new Date(visibleFromIso).toISOString().slice(0, 16)
+                      : ''
                     return (
                       <div
                         key={permission.id}
-                        className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 transition-colors"
+                        className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-3 border rounded-lg hover:bg-gray-50 transition-colors"
                       >
                         <div className="flex items-center gap-3 flex-1">
                           <div className="p-2 bg-gray-100 rounded-md">{permission.icon}</div>
@@ -490,7 +591,23 @@ export default function AdminPermissionManagement() {
                             <div className="text-sm text-gray-500">{permission.description}</div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-4">
+                        <div className="flex flex-wrap items-center gap-3">
+                          {/* Scheduled Go-Live (visible_from) */}
+                          {isChecked && (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-gray-50 rounded-md border">
+                              <span className="text-xs text-gray-600">Visible From:</span>
+                              <input
+                                type="datetime-local"
+                                aria-label={`Visible from for ${permission.name}`}
+                                value={visibleFromLocal}
+                                disabled={!isSuperAdmin}
+                                onChange={(e) =>
+                                  handleVisibleFromChange(permission.id, e.target.value)
+                                }
+                                className="text-xs bg-transparent border-0 focus:outline-none text-gray-700"
+                              />
+                            </div>
+                          )}
                           {/* Menu Visibility Toggle */}
                           {isChecked && (
                             <div className="flex items-center gap-2 px-3 py-1 bg-gray-50 rounded-md border">
@@ -498,6 +615,7 @@ export default function AdminPermissionManagement() {
                               <span className="text-xs text-gray-600">Show in Menu</span>
                               <Switch
                                 checked={isMenuVisible}
+                                disabled={!isSuperAdmin}
                                 onCheckedChange={(visible: boolean) =>
                                   handleMenuVisibilityChange(permission.id, visible)
                                 }
@@ -510,11 +628,12 @@ export default function AdminPermissionManagement() {
                               )}
                             </div>
                           )}
-                          {/* Permission Toggle */}
+                          {/* Permission / Feature ON-OFF Toggle */}
                           <div className="flex items-center gap-2">
                             {isChecked && <CheckCircle className="h-4 w-4 text-green-500" />}
                             <Switch
                               checked={isChecked}
+                              disabled={!isSuperAdmin}
                               onCheckedChange={(checked: boolean) =>
                                 handlePermissionChange(permission.id, checked)
                               }

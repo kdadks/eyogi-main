@@ -18,6 +18,7 @@ import { Toaster } from '@/components/ui/toaster'
 import LenisProv from '@/utilities/Lenis'
 import Footer from '@/Footer/Component'
 import { NetworkErrorBoundary } from '@/components/NetworkErrorBoundary'
+import { WhatsAppStickyButton } from '@/components/layout/WhatsAppStickyButton'
 
 const GreatVibes = Great_Vibes({
   subsets: ['latin'],
@@ -55,6 +56,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <div className="pt-16 md:pt-32 min-h-screen">{children}</div>
                 <Footer />
               </div>
+              <WhatsAppStickyButton />
               <Toaster />
             </Providers>
           </TransitionRouterProvider>

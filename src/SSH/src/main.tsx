@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { AuthProvider } from './contexts/AuthContext'
 import { WebsiteAuthProvider } from './contexts/WebsiteAuthContext'
+import { MultiRoleProvider } from './contexts/MultiRoleContext'
 import { PermissionProvider } from './contexts/PermissionContext'
 import { SessionManager } from './lib/sessionManager'
 import './index.css'
@@ -98,9 +99,11 @@ try {
       >
         <AuthProvider>
           <WebsiteAuthProvider>
-            <PermissionProvider>
-              <App />
-            </PermissionProvider>
+            <MultiRoleProvider>
+              <PermissionProvider>
+                <App />
+              </PermissionProvider>
+            </MultiRoleProvider>
           </WebsiteAuthProvider>
         </AuthProvider>
       </BrowserRouter>

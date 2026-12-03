@@ -8,9 +8,10 @@
 
 > [!CAUTION]
 > ### 🛑 STRICT DIRECTIVE FOR ALL AGENTS
-> **AFTER EVERY CODE CHANGE, REFACTORING, BUG FIX, OR SYSTEM MODIFICATION, YOU MUST IMMEDIATELY UPDATE TWO FILES:**
-> 1. [memory.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/memory.md) — Document any architectural changes, new collections/components/routes, database schema changes, configuration updates, or discovered gotchas.
-> 2. [Test.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Test.md) — Document any new or updated test scenarios, test execution results, pass/fail status updates, and defect logs.
+> **AFTER EVERY CODE CHANGE, REFACTORING, BUG FIX, OR SYSTEM MODIFICATION, YOU MUST IMMEDIATELY UPDATE THREE FILES:**
+> 1. [Architecture.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Architecture.md) — Keep system topology, routes, components, database/RLS boundaries, build pipeline, and the Architecture Change Log current whenever new features or architectural changes are implemented.
+> 2. [memory.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/memory.md) — Document any architectural changes, new collections/components/routes, database schema changes, configuration updates, or discovered gotchas.
+> 3. [Test.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Test.md) — Document any new or updated test scenarios, test execution results, pass/fail status updates, and defect logs.
 >
 > **NO PULL REQUEST, COMMIT, OR USER-FACING COMPLETION MESSAGE IS PERMITTED WITHOUT FIRST SATISFYING THIS PROTOCOL.**
 
@@ -59,14 +60,15 @@ Every agent task must follow this 4-step sequence:
 
 ```mermaid
 graph TD
-    A[Step 1: Read memory.md & Test.md] --> B[Step 2: Inspect Active Code & Schema]
+    A[Step 1: Read Architecture.md, memory.md & Test.md] --> B[Step 2: Inspect Active Code & Schema]
     B --> C[Step 3: Implement & Validate Changes]
     C --> D[Step 4: Execute Test Verification]
-    D --> E[Step 5: MANDATORY Update memory.md & Test.md]
+    D --> E[Step 5: MANDATORY Update Architecture.md, memory.md & Test.md]
     E --> F[Step 6: Final Report to User]
 ```
 
 ### Step 1: Pre-Implementation Context Check
+- Read [Architecture.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Architecture.md) to review the dual-project topology, routing, build pipeline, security/RLS rules, and Phase 2 target architecture before designing or coding.
 - Read [memory.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/memory.md) to understand existing features, active configurations, and gotchas.
 - Read [Test.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Test.md) to verify test cases related to your assigned task.
 - Check relevant schemas (`src/collections/` for CMS or `src/SSH/src/lib/supabase-types.ts` & `src/SSH/migrations/` for SSH).
@@ -93,7 +95,9 @@ Run the relevant verification command before declaring completion:
   ```
 
 ### Step 4: Mandatory Post-Change Documentation Update
-1. Update [memory.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/memory.md):
+1. Update [Architecture.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Architecture.md):
+   - Update the relevant subsystem sections (routes, components, contexts, migrations, build/config) whenever new features or architectural changes are implemented, and append a dated entry to Section 6 (**Architecture Change Log**).
+2. Update [memory.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/memory.md):
    - Add new features or changes to Section 6 (**Recent Work & State Log**).
    - If collections, routes, or architecture were added, update Sections 3 or 4.
    - If any new configuration/env variables or gotchas were identified, record them.
@@ -135,6 +139,7 @@ When performing specific tasks, adopt the responsibilities outlined below:
 
 | Path | Description |
 | :--- | :--- |
+| `Architecture.md` | Authoritative dual-project system architecture & Phase 2 map (MANDATORY TO READ & UPDATE) |
 | `memory.md` | Architectural state, system memory, and known gotchas (MANDATORY TO UPDATE) |
 | `Test.md` | Test strategy, test suites, and execution logs (MANDATORY TO UPDATE) |
 | `Agents.Md` | This file - Instructions and protocols for all agents |

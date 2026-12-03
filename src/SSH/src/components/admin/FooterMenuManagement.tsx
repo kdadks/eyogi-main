@@ -606,6 +606,31 @@ export default function FooterMenuManagement() {
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent text-sm"
                       placeholder="/about or https://example.com"
                     />
+                    <select
+                      aria-label="Quick-fill public page route"
+                      value=""
+                      onChange={(e) => {
+                        const selected = e.target.value
+                        if (!selected) return
+                        const [route, defaultTitle] = selected.split('|')
+                        setFormData({
+                          ...formData,
+                          type: 'page',
+                          url: route,
+                          title: formData.title || defaultTitle,
+                          label: formData.label || defaultTitle,
+                        })
+                      }}
+                      className="mt-2 w-full px-3 py-1.5 border border-gray-200 rounded-lg bg-gray-50 text-xs text-gray-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    >
+                      <option value="">Quick-fill a built-in public page...</option>
+                      <option value="/|Home">Home (/)</option>
+                      <option value="/about|About">About (/about)</option>
+                      <option value="/courses|Courses">Courses (/courses)</option>
+                      <option value="/gurukuls|Gurukuls">Gurukuls (/gurukuls)</option>
+                      <option value="/schedule|Live Schedule">Live Course Schedule (/schedule)</option>
+                      <option value="/contact|Contact">Contact (/contact)</option>
+                    </select>
                   </div>
 
                   {/* Label */}

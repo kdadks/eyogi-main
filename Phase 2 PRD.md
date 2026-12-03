@@ -33,19 +33,25 @@ The eYogi Ecosystem is unified onto a **single, unified Supabase backend**:
 6. **Comprehensive Quiz Management System**:
    - Teacher creation, batch assignment (active-only validation), cloning, grading, and automatic badge issuance for scores $>80\%$.
    - Student/parent quiz taking, save-and-submit-later drafts, authenticated direct link routing, and email triggers.
-7. **Schedule & Availability Management (Admin & Teacher Portals)**:
+7. **Schedule & Availability Management (Admin, Teacher & Public Live Dashboard)**:
    - Calendar views (Day, Week, Month, Year) with automated batch session generation and real-time conflict identification.
    - Teacher availability management (specific & recurring slots, unavailabilities) with proactive batch assignment conflict prevention.
+   - Live Course Schedule Dashboard on a dedicated `ssh-app` route (`/schedule`) visible to `public` and **all authenticated roles** (when permitted by Super Admin via Module 12 `/ssh-app/admin/permissions`), displaying live seat availability (`available_seats`) and direct enrollment links.
 8. **Secure Course Material Authoring & Consumption**:
    - Admin template definition, teacher drafting and submission, admin review (Approve/Changes Requested).
    - Secure in-portal viewer with context menu (right-click) disabled, download/save controls suppressed, and embedded external video streaming.
 9. **The Multi-Role Model & Teacher Admin Operations**:
    - Seamless role switching (Parent, Student, Teacher, Teacher Admin, Business Admin, Super Admin) under a single identity.
    - Dedicated 11-module operational suite for Teacher Admins.
+10. **Super Admin Feature Toggle & Role Visibility Control (`/ssh-app/admin/permissions`)**:
+   - Centralized feature-flag and permission matrix extending `/ssh-app/admin/permissions` so Super Admins can toggle **all** existing and Phase 2 capabilities ON/OFF per role—including **`public`** (unauthenticated visitors)—and optionally schedule when new features become visible.
+11. **Dedicated Routing & Centralized `/ssh-app/admin/content` Control**:
+   - **Route-per-Page & Route-per-Modal**: Every page, admin tab, and modal/detail view (e.g., `/gurus/:slug`, `/schedule`, `/quizzes/:quizId`, `/materials/:materialId`, `/onboarding/nda`, `/admin/content/:tab`) must have its own dedicated URL route for direct access, bookmarking, and troubleshooting.
+   - **Centralized Content & Menu Control**: All new pages and menu options must be registered in and controlled via `/ssh-app/admin/content` (`ContentManagement.tsx`, `HeaderMenuManagement.tsx`, `FooterMenuManagement.tsx`).
 
 ---
 
-## 2. User Personas & The Multi-Role Identity Architecture
+## 2. User Personas & The Multi-Role Identity Architecture ✅ *(Completed — Dec 3, 2026)*
 
 ### 2.1 User Personas
 | Persona | Description & Core Responsibilities |
@@ -76,10 +82,11 @@ Phase 2 Functional Scope Breakdown:
 ├── Module 5: Enterprise Document Library & Workflow Triggers
 ├── Module 6: Bidirectional Feedback Engine (Teacher-to-Student & Parent-to-Course)
 ├── Module 7: Comprehensive Quiz Management (Teacher, Student & Parent Workflows)
-├── Module 8: Course Schedule Management (Admin & Teacher Workflows)
-├── Module 9: Teacher Availability Management (Teacher & Admin Portals)
+├── Module 8: Course Schedule Management (Admin, Teacher & Public Live Schedule) ✅ Completed
+├── Module 9: Teacher Availability Management (Teacher & Admin Portals) ✅ Completed
 ├── Module 10: Course Material Lifecycle (Templates, Review, Secure Viewer)
-└── Module 11: Teacher Admin Operational Suite (11 Modules)
+├── Module 11: Teacher Admin Operational Suite (11 Modules) ✅ Completed
+└── Module 12: Super Admin Feature Toggle & Role Visibility Matrix (/ssh-app/admin/permissions) ✅ Completed
 ```
 
 ---
@@ -173,10 +180,11 @@ Scenario: Admin reviews, verifies NDA, and approves Teacher account
 ### Module 4: Public Guru / Teachers Directory & Profile Management
 
 #### 4.1 Feature Specifications
-- Publicly accessible via the main website Header Menu (`/gurus` or `/teachers`).
-- Fast server-side rendering from PostgreSQL with indexed lookups on active status.
+- Hosted exclusively under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
+- Publicly accessible via the `ssh-app` Header Menu (`/ssh-app/gurus` or `/ssh-app/teachers`, routed as `/gurus` and `/teachers` inside `src/SSH/src/App.tsx`), with the page configuration and menu entry controlled via `/ssh-app/admin/content`.
+- Fast client-side querying from Supabase PostgreSQL with indexed lookups on active status.
 - Grid/tile view showing high-resolution professional headshot (with accessible alt-text) and full name.
-- Clicking any tile launches a rich modal overlay displaying:
+- Clicking any tile launches a rich modal overlay **and** synchronizes the URL to its own dedicated route (`/ssh-app/gurus/:slug`) so any Guru profile modal can also be opened directly via URL for sharing and troubleshooting:
   * Engaging bio (150-200 words, active voice).
   * Bulleted summary of certifications, degrees, and licenses (with institutions and dates).
   * "Key Achievements" section (awards, publications, special projects).
@@ -331,7 +339,7 @@ Scenario: Student/Parent submits the quiz
 
 ---
 
-### Module 8: Course Schedule Management (Admin & Teacher Workflows)
+### Module 8: Course Schedule Management (Admin, Teacher & Public Live Schedule) ✅ *(Completed — Dec 3, 2026)*
 
 #### 8.1 Admin Portal Capabilities (Gherkin Scenarios)
 
@@ -391,9 +399,48 @@ Scenario: Navigate and Filter Calendar
   Then the calendar should accurately display the matching scheduled sessions
 ```
 
+#### 8.3 Live Course Schedule Dashboard (`ssh-app` Separate Route — Public & All Roles via Module 12)
+
+- **Dedicated Route**: Hosted in `ssh-app` at `/schedule` (accessible at `/ssh-app/schedule`, with session/batch detail modals synced to `/ssh-app/schedule/:scheduleId`) and registered/controlled via `/ssh-app/admin/content` (page settings & header/footer menu options).
+- **Module 12 Role Visibility**: Visible to **`public`** (unauthenticated visitors) **and all authenticated roles** (`student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, `admin`) whenever the `live_course_schedule` feature permission is enabled for that role by Super Admin in `/ssh-app/admin/permissions` (Module 12).
+- **Live Dashboard**: Real-time view of active and upcoming scheduled course sessions and batches, synchronized with Supabase (`course_schedules`, `batches`, `enrollments`).
+- **Seat Availability Indicator**: Each scheduled course/batch clearly displays the **number of seats available** (`available_seats = max_students - enrolled_count`, e.g., `"5 of 20 seats available"` or `"Batch Full"` when `0` seats remain).
+- **Direct Enrollment Link Option**: Each course/batch card or row includes an **"Enroll Now"** link/button navigating to the course enrollment flow (`/courses/:courseId` with batch pre-selection), allowing prospective students or parents to enroll immediately (or sign in/register first if unauthenticated).
+
+```gherkin
+Feature: Public Live Course Schedule Dashboard (ssh-app)
+
+Scenario: Public user views the live course schedule dashboard
+  Given a public user navigates to the dedicated "/schedule" route in ssh-app
+  When the page loads
+  Then the system should display a live dashboard of active and upcoming scheduled courses
+  And each entry should show the course name, batch, assigned teacher, date, time, and number of seats available
+  And the user should be able to filter by Course, Teacher, Gurukul, or Date view
+
+Scenario: Live seat availability updates as enrollments change
+  Given a public user is viewing the "/schedule" live dashboard
+  And a batch has 20 total seats with 15 enrolled students
+  Then the dashboard should display "5 seats available" for that batch
+  When another student completes enrollment in that batch
+  Then the live dashboard should update to display "4 seats available"
+
+Scenario: Public user clicks the enrollment link from the live schedule
+  Given a public user is viewing an available course session on "/schedule"
+  When the user clicks the "Enroll Now" link option for that course/batch
+  Then the system should route the user to the enrollment page for that course and batch
+  And if all seats are filled (0 seats available), the enrollment option should indicate "Batch Full"
+
+Scenario: Live Course Schedule visibility follows Module 12 role permissions
+  Given Super Admin has enabled "Live Course Schedule Dashboard" for a role (e.g. "public", "student", "parent", "teacher", "teacher_admin", "business_admin", or "admin") in "/ssh-app/admin/permissions"
+  When a user with that active role logs in (or browses unauthenticated for "public")
+  Then the Live Course Schedule menu option and "/schedule" dashboard must be visible and accessible
+  When Super Admin toggles OFF "Live Course Schedule Dashboard" for that role
+  Then the menu option must be hidden and "/schedule" must be gated for that role
+```
+
 ---
 
-### Module 9: Teacher Availability Management
+### Module 9: Teacher Availability Management ✅ *(Completed — Dec 3, 2026)*
 
 #### 9.1 Teacher Portal Workflow (Gherkin Scenarios)
 
@@ -499,7 +546,7 @@ Scenario: Admin manages file-based uploads and external video links
 
 ---
 
-### Module 11: The Teacher Admin Operational Suite
+### Module 11: The Teacher Admin Operational Suite ✅ *(Completed — Dec 3, 2026)*
 
 The **Teacher Admin** role bridges academic instruction and administrative governance:
 1. **Operational Dashboard**: Real-time batch metrics, teacher availability ratios, attendance alerts.
@@ -513,6 +560,53 @@ The **Teacher Admin** role bridges academic instruction and administrative gover
 9. **Batch Management**: Batch creation, capacity capping, pricing tiers, and start/end timelines.
 10. **Compliance & Safeguarding**: DBS check validity, safeguarding certifications, and parental consent logs.
 11. **Gurukul Cluster Management**: Multi-center physical and virtual classroom allocations.
+
+---
+
+### Module 12: Super Admin Feature Toggle & Role Visibility Matrix (`/ssh-app/admin/permissions`) ✅ *(Completed — Dec 3, 2026)*
+
+#### 12.1 Purpose & Scope
+Extends the existing `/ssh-app/admin/permissions` (`AdminPermissionManagement.tsx`) into a unified **Feature Toggle & Role Visibility Control Center** exclusively managed by **Super Admin**. This allows the Super Admin to control whether and when any existing or new Phase 2 capability is visible across every role—including **`public`** (unauthenticated visitors).
+
+- **Supported Target Roles**: `public` (anonymous visitors on `eyogi` and `ssh-app`), `student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, and `admin` (`super_admin` always retains access to `/ssh-app/admin/permissions` to prevent self-lockout).
+- **Complete Feature Coverage**: Every existing and Phase 2 capability must be registered as a toggleable feature, including:
+  - *Public & Cross-Role Capabilities*: Guru / Teachers Directory (`/ssh-app/gurus`), Live Course Schedule Dashboard (`/ssh-app/schedule` — toggleable for `public` and every authenticated role), Donation Engine & Tax Receipts, WhatsApp Sticky Button, Courses Catalog, Gurukuls, Blog, FAQs.
+  - *LMS & Portal Capabilities*: Multi-Role Switcher, Teacher Onboarding & Mandatory NDA, Enterprise Document Library, Bidirectional Feedback (Teacher-to-Student & Parent-to-Course), Quiz Management & Badges, Course Schedule Management, Teacher Availability Management, Course Materials & DRM Viewer, Teacher Admin 11-Module Suite, Invoice & Payment Management.
+- **Granular Controls per Role**:
+  - **Feature Enabled (`is_enabled`)**: Master ON/OFF toggle controlling route access, UI rendering, and feature availability.
+  - **Menu Visibility (`menu_visible`)**: Controls whether the feature's navigation link appears in headers, sidebars, or portal menus.
+  - **Scheduled Go-Live (`visible_from`)**: Optional UTC timestamp allowing Super Admin to pre-configure when a toggled-ON feature automatically becomes visible to that role.
+
+#### 12.2 Gherkin Behavioral Scenarios
+
+```gherkin
+Feature: Super Admin Feature Toggle & Role Visibility Control
+
+Scenario: Super Admin toggles a new feature OFF for Public users
+  Given I am logged in as a Super Admin on "/ssh-app/admin/permissions"
+  When I select the "public" role tab
+  And I toggle OFF the "Public Live Course Schedule" or "Public Guru Directory" feature
+  And I save the changes
+  Then the navigation link for that feature must immediately disappear for unauthenticated visitors
+  And direct navigation to that public route must render a feature-unavailable notice or redirect safely
+
+Scenario: Super Admin enables a new capability for a specific role only (staged rollout)
+  Given I am logged in as a Super Admin on "/ssh-app/admin/permissions"
+  When I toggle ON "Quiz Management" for "teacher" and leave it OFF for "student" and "parent"
+  Then teachers should see Quiz Management in their portal and navigation
+  And students and parents should not see Quiz Management until Super Admin toggles it ON for their roles
+
+Scenario: Super Admin schedules a future go-live date for a feature
+  Given I am logged in as a Super Admin on "/ssh-app/admin/permissions"
+  When I enable a feature for "student" and set "visible_from" to a future date and time
+  Then students should not see the feature before that timestamp
+  And the feature should automatically become visible once the current time reaches "visible_from"
+
+Scenario: Non-Super Admin cannot access or modify feature toggles
+  Given I am logged in as a Business Admin, Teacher Admin, or Teacher
+  When I attempt to modify feature toggles in "/ssh-app/admin/permissions"
+  Then the system must deny write access and restrict feature toggle controls to Super Admin only
+```
 
 ---
 
@@ -532,7 +626,9 @@ Every requirement in this PRD is mapped to the existing project structures, data
   - `public.teachers`, `public.courses`, `public.batches`, `public.course_assignments`, `public.enrollments`, `public.attendance`, `public.parent_children`, `public.profiles`.
   - Field encryption via `src/SSH/src/lib/encryption.ts` for all minor student and parent data.
 - **Active Navigation & Components Extended**:
-  - `AdminSidebar.tsx`: Grouped into 6 categories (Academic Operations, Users & Identity, Financials, Assets, Governance, Reports).
+  - `ContentManagement.tsx` (`/ssh-app/admin/content`): Single control plane for all new public/CMS pages and header/footer menu options, with dedicated sub-routes (`/admin/content/:tab`) for direct access and troubleshooting.
+  - `AdminSidebar.tsx`: Grouped into 6 categories (Academic Operations, Users & Identity, Financials, Assets, Governance, Reports) and filtered dynamically by role permissions and feature toggles.
+  - `AdminPermissionManagement.tsx` & `PermissionContext.tsx`: Extended to support `public` and `teacher_admin` roles, full Phase 1 & Phase 2 feature toggles (`is_enabled`, `menu_visible`, `visible_from`), and Super Admin-only write enforcement.
   - `InvoiceManagement.tsx` & `PaymentManagement.tsx`: Upgraded from `ComingSoon` placeholders to fully functional modules.
   - `src/SSH/src/contexts/AuthContext.tsx`: Extended to `MultiRoleContext.tsx` supporting concurrent role switching.
 
@@ -562,30 +658,34 @@ graph TD
   - Automated PDF tax receipt generator (`pdf-lib`) and email delivery worker.
   - Admin donation ledger with CSV/Excel export.
 
-### Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA
+### Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA *(Multi-Role & Module 12 ✅ Completed; Teacher NDA Onboarding Pending)*
 - **Scope**:
-  - Supabase schema migration: `user_roles` association table with `app_role` enum.
-  - `MultiRoleContext.tsx` and top-bar Role Switcher dropdown for seamless context switching without logout.
+  - ✅ Supabase schema migration created (`src/SSH/migrations/phase2_02_user_roles.sql`): `user_roles` association table with `user_role` enum (`teacher_admin` included), backfill & `sync_profile_primary_role` trigger, and multi-role assignment in `/ssh-app/admin/users` (`UserFormModal.tsx`, `AdminUserManagementNew.tsx`). *(Pending live Supabase execution.)*
+  - ✅ `MultiRoleContext.tsx`, `userRoles.ts`, and `RoleSwitcherDropdown.tsx` (in `GlossyHeader.tsx` & `AdminSidebar.tsx`) for seamless context switching without logout, with `PermissionContext.tsx`, `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, and `DashboardPage.tsx` evaluating `activeRole`.
+  - ✅ **Super Admin Feature Toggle Matrix (`/ssh-app/admin/permissions`)**: Extended `permissions` and `role_permissions` (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`) to support `public` and `teacher_admin` roles, `is_enabled` / `menu_visible` / `visible_from` controls, and `<FeatureGate>` enforcement across `ssh-app`.
   - Admin default document management in `document_library` (Standard NDA, Safeguarding agreements).
   - Teacher registration flow with embedded electronic NDA signing modal.
-  - Database trigger `trg_validate_teacher_assignment` preventing unapproved teachers from course assignments.
+  - Database trigger `trg_validate_teacher_assignment` preventing unapproved teachers from course assignment.
   - Admin Teacher Onboarding verification & approval interface (`teacher_code` generation).
+  *(Note: Sub-Phases 3–6 register all new features in `/ssh-app/admin/permissions` so Super Admin can toggle every capability ON/OFF per role, including `public`.)*
 
-### Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library
+### Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only)
 - **Scope**:
-  - Public `/gurus` and `/teachers` directory with tile grid and rich modal overlay (150-200 word bio, credentials, achievements, specialty tags).
+  - Hosted strictly under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
+  - Public `/gurus` and `/teachers` directory (`/ssh-app/gurus`, `/ssh-app/teachers`) with tile grid and rich modal overlay (150-200 word bio, credentials, achievements, specialty tags).
   - `JSON-LD Person` structured data schema generator for SEO.
   - Teacher self-service profile management and Admin CRUD (`GuruManagement.tsx`) with image upload/resize.
   - Supabase table `document_library` supporting DOCX, PPT, PDF, PNG, JPG with versioning and full-text search.
   - `document_assignments` engine mapping documents to signup and compliance workflow triggers.
 
-### Sub-Phase 4: Course Schedule & Teacher Availability Management
+### Sub-Phase 4: Course Schedule, Public Live Schedule & Teacher Availability Management ✅ *(Completed — Dec 3, 2026)*
 - **Scope**:
-  - Supabase schemas: `teacher_availability` (specific & recurring slots) and `course_schedules`.
-  - Teacher Availability Portal: Manage availability, mark dates unavailable, view assigned sessions alongside available slots.
-  - Admin Master Schedule Calendar across Day, Week, Month, and Year views.
-  - Automated session generation for active batches.
-  - Real-time conflict detection engine (`check_schedule_conflict`) preventing teacher double-booking and checking availability during batch creation.
+  - ✅ Supabase schemas (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`): `teacher_availability` (specific & recurring slots), `course_schedules`, and safe public schedule view (`public_course_schedule_view`) exposing seat counts without student PII. *(Pending live Supabase execution.)*
+  - ✅ **Public Live Course Schedule Dashboard** (`PublicSchedulePage.tsx` at `/ssh-app/schedule` & `/ssh-app/schedule/:scheduleId`): Live schedule view with real-time **number of seats available** per batch/session and a direct **"Enroll Now"** link option to `/courses/:courseId?batch=:batchId`.
+  - ✅ Teacher Availability Portal (`TeacherAvailabilityCalendar.tsx`, `TeacherAvailabilityManager.tsx`, plus per-teacher **Availability** quick-access from `/ssh-app/admin/teachers`): Manage availability, mark dates unavailable, view assigned sessions alongside available slots.
+  - ✅ Admin Master Schedule Calendar (`MasterCalendarView.tsx`, `ScheduleManagement.tsx`) across Day, Week, Month, and Year views.
+  - ✅ Automated session generation for active batches (`schedules.ts`).
+  - ✅ Real-time conflict detection engine (`scheduleConflictDetector.ts` & `check_schedule_conflict`) preventing teacher double-booking and checking availability during batch creation.
 
 ### Sub-Phase 5: Quiz Management System & Motivational Badging Engine
 - **Scope**:
@@ -600,6 +700,6 @@ graph TD
   - Course Material lifecycle: Admin UI template builder, teacher drafting & review queue (Approve/Changes Requested).
   - Secure In-Portal Viewer: Disabled right-click context menu, suppressed download/save buttons, embedded external video streaming (YouTube/OneDrive) without file storage overhead.
   - Bidirectional Feedback: `student_course_feedback` (Teacher-to-Student) and `parent_course_feedback` (Parent-to-Course) with role-restricted visibility.
-  - Dedicated Teacher Admin Portal with 11 operational modules.
+  - ✅ Dedicated Teacher Admin Portal (`TeacherAdminDashboard.tsx`) with 11 operational modules at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`.
   - Full implementation of `InvoiceManagement.tsx` and `PaymentManagement.tsx` replacing `ComingSoon` placeholders.
 

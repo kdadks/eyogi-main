@@ -72,8 +72,16 @@ const BatchManagement: React.FC = () => {
       const [batchData, gurukulsResult, statsData] = await Promise.all([
         getBatches({
           gurukul_id: filterGurukul || undefined,
-          status: filterStatus || undefined,
-          is_active: true,
+          status:
+            filterStatus === 'active'
+              ? ['active', 'in_progress']
+              : filterStatus || undefined,
+          is_active:
+            filterStatus === 'inactive'
+              ? false
+              : filterStatus
+                ? undefined
+                : true,
         }),
         getGurukuls(),
         getBatchStats(),
@@ -300,7 +308,9 @@ const BatchManagement: React.FC = () => {
                   className="px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                 >
                   <option value="">All Statuses</option>
-                  <option value="active">Active</option>
+                  <option value="active">Active (incl. In Progress)</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="not_started">Not Started</option>
                   <option value="inactive">Inactive</option>
                   <option value="completed">Completed</option>
                   <option value="archived">Archived</option>

@@ -17,7 +17,7 @@ import { ArrowPathIcon, CheckIcon, EyeIcon } from '@heroicons/react/24/outline'
 import { sanitizeHtml } from '../../utils/sanitize'
 
 interface PageCMSEditorProps {
-  pageSlug: 'gurukuls' | 'courses' | 'home' | 'about' | 'contact'
+  pageSlug: 'gurukuls' | 'courses' | 'home' | 'about' | 'contact' | 'schedule'
   onSave?: () => void
 }
 

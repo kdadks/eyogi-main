@@ -1,6 +1,7 @@
 import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useSupabaseAuth } from '../../contexts/AuthContextTypes'
+import { useOptionalMultiRole } from '../../contexts/MultiRoleContext'
 
 interface ProtectedRouteProps {
   children: React.ReactNode
@@ -8,11 +9,15 @@ interface ProtectedRouteProps {
 
 const AdminProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const { user, profile, loading, initialized } = useSupabaseAuth()
+  const multiRole = useOptionalMultiRole()
   const location = useLocation()
 
-  // Check if user has admin privileges (from Supabase Auth)
+  const adminRoles = ['admin', 'business_admin', 'super_admin', 'teacher_admin']
+  // Check if user has admin privileges (via primary profile role or assigned multi-roles)
   const isAdmin =
-    user && profile && ['admin', 'business_admin', 'super_admin'].includes(profile.role)
+    Boolean(user) &&
+    ((profile && adminRoles.includes(profile.role)) ||
+      Boolean(multiRole?.availableRoles.some((r) => adminRoles.includes(r))))
 
   // Allow login page through
   if (location.pathname.includes('/admin/login')) {

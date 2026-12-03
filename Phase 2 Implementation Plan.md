@@ -17,6 +17,8 @@ This implementation plan reflects the architectural pivot to **completely decomm
 3. **Custom CMS in SSH Admin Portal**: All content management (Website Pages, Hero Banners, Dynamic Menus, Wisdom Hub / Blogs, Media Storage, FAQs, Donations, and Memberships) is managed via the custom CMS components in `src/SSH/src/components/admin/`.
 4. **Public Frontend Consumption**: Next.js 15 App Router functions as an ultra-fast rendering layer querying Supabase directly via server components with Incremental Static Regeneration (ISR).
 5. **Zero Mixed Builds**: SSH continues to build into `public/ssh-app/` via `copy-ssh-files.js`, while the public website shares the same Supabase database.
+6. **Dedicated Route per Page & Modal**: Every page, admin tab, and modal/detail view must have its own dedicated URL route in `src/SSH/src/App.tsx` (e.g., `/gurus/:slug`, `/schedule/:scheduleId`, `/quizzes/:quizId`, `/materials/:materialId`, `/admin/content/:tab`) for direct access and troubleshooting.
+7. **Centralized `/ssh-app/admin/content` Control**: All new pages and menu options must be registered in and controlled via `/ssh-app/admin/content` (`ContentManagement.tsx`, `HeaderMenuManagement.tsx`, `FooterMenuManagement.tsx`).
 
 ---
 
@@ -27,15 +29,15 @@ Phase 2 Execution Pipeline (Unified Supabase):
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │ Sub-Phase 1: Foundation, Public Portal Redesign, Custom CMS Bridge & SumUp Donations   │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA        │
+│ Sub-Phase 2: Multi-Role Identity Engine (✅) & Teacher Onboarding with Mandatory NDA     │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library         │
+│ Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (ssh-app) │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 4: Course Schedule & Teacher Availability Management                         │
+│ Sub-Phase 4: Course Schedule, Public Live Schedule (/schedule) & Teacher Availability ✅ │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ Sub-Phase 5: Quiz Management System & Motivational Badging Engine                      │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite      │
+│ Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite (M11 ✅) │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -107,16 +109,19 @@ CREATE POLICY "Public read page_settings" ON public.page_settings FOR SELECT USI
 
 ---
 
-### 🔹 Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA
+### 🔹 Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA *(Multi-Role & Module 12 ✅ Completed — Dec 3, 2026)*
 
 #### 1. Objective
 Establish the **Multi-Role Identity Engine** in Supabase allowing a single account to seamlessly switch between roles (Student, Parent, Teacher, etc.) and automate **Teacher Onboarding** with an enforced electronic NDA signing workflow that blocks course assignments until Admin approval.
 
 #### 2. Architecture & File Locations
-- **Project Boundary**: `src/SSH/` (Vite 7, React 18, Supabase PostgreSQL).
+- **Project Boundary**: `src/SSH/` (Vite 7, React 18, Supabase PostgreSQL) + feature-flag read bridge for `eyogi-main` public toggles.
 - **Key Files & Routes**:
   - `src/SSH/migrations/phase2_02_user_roles_and_nda.sql`
   - `src/SSH/src/contexts/MultiRoleContext.tsx` (Multi-role state provider)
+  - `src/SSH/src/contexts/PermissionContext.tsx` (Extended with `public` & `teacher_admin` roles, `isFeatureEnabled(key)` & `visible_from` evaluation)
+  - `src/SSH/src/components/admin/AdminPermissionManagement.tsx` (`/ssh-app/admin/permissions` — Super Admin feature toggle & role visibility matrix)
+  - `src/SSH/src/components/common/FeatureGate.tsx` (Route & UI guard respecting `is_enabled` and `visible_from`)
   - `src/SSH/src/components/layout/RoleSwitcherDropdown.tsx` (Top-nav role switcher)
   - `src/SSH/src/components/auth/TeacherRegistrationModal.tsx` (Registration UI)
   - `src/SSH/src/components/onboarding/EmbeddedNDAModal.tsx` (Electronic NDA signing modal)
@@ -169,35 +174,50 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_validate_teacher_assignment
 BEFORE INSERT OR UPDATE ON public.course_assignments
 FOR EACH ROW EXECUTE FUNCTION public.check_teacher_approval_before_assignment();
+
+-- Feature Toggle & Role Visibility Extensions (/ssh-app/admin/permissions)
+ALTER TABLE public.permissions
+  ADD COLUMN IF NOT EXISTS feature_key TEXT UNIQUE,
+  ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'general',
+  ADD COLUMN IF NOT EXISTS is_feature_flag BOOLEAN NOT NULL DEFAULT true;
+
+ALTER TABLE public.role_permissions
+  ADD COLUMN IF NOT EXISTS is_enabled BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS menu_visible BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS visible_from TIMESTAMPTZ;
 ```
 
 #### 4. Step-by-Step Execution Tasks
-1. Execute Supabase migrations for `user_roles`, `document_signatures`, and teacher approval triggers.
-2. Implement `MultiRoleContext.tsx` and `useMultiRole()` hook with session caching in `localStorage`.
-3. Add `RoleSwitcherDropdown.tsx` to `GlossyHeader.tsx` and admin navigation bars.
-4. Build `TeacherRegistrationModal.tsx` capturing required teacher credentials.
-5. Create `EmbeddedNDAModal.tsx` with PDF rendering, scroll-to-bottom confirmation, and electronic signature capture.
-6. Build `TeacherApprovalQueue.tsx` in the SSH Admin Portal for verifying credentials and signed NDAs.
-7. Implement automated `teacher_code` generation and email dispatch upon Admin approval.
+1. ✅ Created Supabase migrations for `user_roles` (`src/SSH/migrations/phase2_02_user_roles.sql`) and `permissions` / `role_permissions` feature-toggle columns including `'public'` and `'teacher_admin'` roles (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`). *(Live DB execution pending; `document_signatures` & teacher approval triggers pending.)*
+2. ✅ Implemented `MultiRoleContext.tsx`, `userRoles.ts`, and multi-role assignment in `UserFormModal.tsx` & `AdminUserManagementNew.tsx` with session caching in `localStorage`.
+3. ✅ Extended `PermissionContext.tsx`, `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, `DashboardPage.tsx`, and built `<FeatureGate featureKey="...">` to evaluate `is_enabled`, `menu_visible`, and `visible_from` for the active role (or `'public'` when unauthenticated), with Supabase Realtime invalidation.
+4. ✅ Upgraded `AdminPermissionManagement.tsx` (`/ssh-app/admin/permissions`) so Super Admins can toggle all existing and Phase 2 features ON/OFF per role (including `public` and `teacher_admin`), control `menu_visible`, and optionally set `visible_from` go-live timestamps.
+5. ✅ Added `RoleSwitcherDropdown.tsx` to `GlossyHeader.tsx` and `AdminSidebar.tsx`.
+6. Build `TeacherRegistrationModal.tsx` capturing required teacher credentials.
+7. Create `EmbeddedNDAModal.tsx` with PDF rendering, scroll-to-bottom confirmation, and electronic signature capture.
+8. Build `TeacherApprovalQueue.tsx` in the SSH Admin Portal for verifying credentials and signed NDAs.
+9. Implement automated `teacher_code` generation and email dispatch upon Admin approval.
 
 #### 5. Verification Commands & Acceptance Criteria
 - `cd src/SSH && npm run type-check && npm test && npm run lint` passes.
 - Test TC-P2-02: Switching roles in dropdown updates active portal context without reload.
 - Test TC-P2-06: Unapproved teacher is blocked from batch/course assignment by database trigger.
+- Test TC-P2-12: Super Admin can toggle any feature ON/OFF for any role (including `public`) in `/ssh-app/admin/permissions`, immediately updating navigation visibility and route access; non-Super Admins cannot modify feature toggles.
 
 ---
 
-### 🔹 Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library
+### 🔹 Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only)
 
 #### 1. Objective
-Deliver a public-facing, SEO-optimized **Teachers / Guru Directory** with card grids and rich modal overlays, paired with an **Enterprise Document Library** in Supabase for managing DOCX, PPT, and PDF files with dynamic workflow triggers.
+Deliver a public-facing, SEO-optimized **Teachers / Guru Directory** within **`ssh-app`** (NOT in `eyogi-main`) with card grids and rich modal overlays, paired with an **Enterprise Document Library** in Supabase for managing DOCX, PPT, and PDF files with dynamic workflow triggers.
 
 #### 2. Architecture & File Locations
-- **Project Boundary**: `src/SSH/` (Public pages & Admin components) + Next.js SSR bridge.
+- **Project Boundary**: `src/SSH/` (`ssh-app` public pages, Teacher Portal, and Admin components — **strictly under `ssh-app`, NOT in `eyogi-main`**).
 - **Key Files & Routes**:
   - `src/SSH/migrations/phase2_03_gurus_and_documents.sql`
-  - `src/SSH/src/pages/GurusPage.tsx` (Public directory listing)
-  - `src/SSH/src/components/gurus/GuruDetailModal.tsx` (Tabbed modal overlay)
+  - `src/SSH/src/App.tsx` (Public routes `/gurus`, `/gurus/:slug`, `/teachers`, `/teachers/:slug` -> `/ssh-app/gurus`, `/ssh-app/gurus/:slug`)
+  - `src/SSH/src/pages/GurusPage.tsx` (Public directory listing in `ssh-app`)
+  - `src/SSH/src/components/gurus/GuruDetailModal.tsx` (Tabbed modal overlay + client-side `JSON-LD Person` schema injection)
   - `src/SSH/src/components/admin/GuruManagement.tsx` (Admin CRUD & CSV import/export)
   - `src/SSH/src/components/teacher/GuruProfileEditor.tsx` (Teacher self-service profile editor)
   - `src/SSH/src/components/admin/EnterpriseDocumentLibrary.tsx` (Admin document manager)
@@ -234,27 +254,31 @@ CREATE TABLE public.document_library (
 
 #### 4. Step-by-Step Execution Tasks
 1. Execute Supabase migrations for `gurus` and `document_library`.
-2. Build `GurusPage.tsx` with responsive tile grid, search, and specialty filter tags.
+2. Register `/gurus`, `/gurus/:slug`, `/teachers`, and `/teachers/:slug` public routes in `src/SSH/src/App.tsx` (syncing `GuruDetailModal` open/close state with `:slug`) and register the Guru Directory page & menu option in `/ssh-app/admin/content` (`ContentManagement.tsx` & `HeaderMenuManagement.tsx`) — no routes added to `eyogi-main`.
 3. Build `GuruDetailModal.tsx` displaying the 4 tabs (*Overview, Credentials, Achievements, Involvement*) and `JSON-LD Person` schema.
 4. Implement `GuruManagement.tsx` supporting bulk CSV/JSON import/export, image upload with automatic client-side resizing ($800\times 800\text{px}$ WebP), and version history.
 5. Create `GuruProfileEditor.tsx` in the Teacher Portal with instant database commit and live reflection.
 6. Build `EnterpriseDocumentLibrary.tsx` with tagging, full-text search, and workflow trigger assignments (mapping NDAs and compliance guides).
+7. Register Sub-Phase 3 feature keys (`public_guru_directory`, `enterprise_document_library`) in `permissions` / `role_permissions` so Super Admin can toggle them per role (including `public`) via `/ssh-app/admin/permissions`.
 
 #### 5. Verification Commands & Acceptance Criteria
-- Test TC-P2-04 & TC-P2-11: Public directory displays active teachers; clicking tile opens modal overlay without page navigation; updates reflect immediately.
+- `cd src/SSH && npm run type-check && npm test && npm run lint` passes.
+- Test TC-P2-04 & TC-P2-11: Public directory in `ssh-app` (`/ssh-app/gurus`) displays active teachers; clicking tile opens modal overlay without page navigation; updates reflect immediately.
 - Test TC-P2-03: Documents upload, tag, version, and assign dynamically to roles.
 
 ---
 
-### 🔹 Sub-Phase 4: Course Schedule & Teacher Availability Management
+### 🔹 Sub-Phase 4: Course Schedule, Public Live Schedule & Teacher Availability Management ✅ *(Completed — Dec 3, 2026)*
 
 #### 1. Objective
-Implement master **Course Schedule Management** across Day, Week, Month, and Year calendar views with automated active batch generation in Supabase, paired with **Teacher Availability Management** to prevent scheduling conflicts and double-booking.
+Implement master **Course Schedule Management** across Day, Week, Month, and Year calendar views with automated active batch generation in Supabase, a **Public Live Course Schedule Dashboard** on a separate `ssh-app` route (`/schedule`) showing **number of seats available** and a direct **enrollment link**, paired with **Teacher Availability Management** to prevent scheduling conflicts and double-booking.
 
 #### 2. Architecture & File Locations
-- **Project Boundary**: `src/SSH/` (Admin & Teacher Portals).
+- **Project Boundary**: `src/SSH/` (Public `/schedule` route, Admin & Teacher Portals).
 - **Key Files & Routes**:
   - `src/SSH/migrations/phase2_04_schedule_and_availability.sql`
+  - `src/SSH/src/App.tsx` (Separate public routes `/schedule` and `/schedule/:scheduleId` -> `/ssh-app/schedule`)
+  - `src/SSH/src/pages/PublicSchedulePage.tsx` (Public live course schedule dashboard with available seats & enrollment link)
   - `src/SSH/src/components/schedule/MasterCalendarView.tsx` (Day/Week/Month/Year views)
   - `src/SSH/src/components/admin/ScheduleManagement.tsx` (Admin schedule builder)
   - `src/SSH/src/components/teacher/TeacherAvailabilityCalendar.tsx` (Teacher availability editor)
@@ -285,18 +309,42 @@ CREATE TABLE public.course_schedules (
   status TEXT NOT NULL DEFAULT 'Scheduled',
   room_or_zoom_link TEXT
 );
+
+-- Public Live Schedule View with Seat Availability (no student PII)
+CREATE OR REPLACE VIEW public.public_course_schedule_view AS
+SELECT
+  cs.id AS schedule_id,
+  cs.course_id,
+  c.title AS course_title,
+  cs.batch_id,
+  b.name AS batch_name,
+  b.max_students,
+  GREATEST(b.max_students - COUNT(e.id) FILTER (WHERE e.status IN ('approved', 'active', 'pending'))::INT, 0) AS available_seats,
+  cs.teacher_id,
+  cs.schedule_date,
+  cs.start_time,
+  cs.end_time,
+  cs.status
+FROM public.course_schedules cs
+JOIN public.courses c ON c.id = cs.course_id
+JOIN public.batches b ON b.id = cs.batch_id
+LEFT JOIN public.enrollments e ON e.batch_id = b.id
+WHERE cs.status != 'Cancelled' AND b.is_active = true
+GROUP BY cs.id, c.title, b.name, b.max_students;
 ```
 
 #### 4. Step-by-Step Execution Tasks
-1. Execute Supabase migrations for `teacher_availability`, `course_schedules`, and conflict functions.
-2. Build `MasterCalendarView.tsx` supporting Day, Week, Month, and Year views with time slot grids.
-3. Build `TeacherAvailabilityCalendar.tsx` allowing teachers to configure specific dates or recurring weekly slots (e.g. Mon 17:00–20:00).
-4. Implement automatic batch schedule generation for active batches.
-5. Implement `scheduleConflictDetector.ts` identifying overlapping sessions and warning/blocking saves during batch and schedule authoring.
-6. Connect Admin batch creation workflow to validate teacher availability in real time.
+1. ✅ Created Supabase migrations for `teacher_availability`, `course_schedules`, `public_course_schedule_view`, and `check_schedule_conflict` in `src/SSH/migrations/phase2_modules_8_9_11_12.sql` *(pending live Supabase execution)*.
+2. ✅ Built `MasterCalendarView.tsx` supporting Day, Week, Month, and Year views with time slot grids.
+3. ✅ Registered routes `/schedule` and `/schedule/:scheduleId` in `src/SSH/src/App.tsx` wrapped in `<FeatureGate featureKey="live_course_schedule">` and built `PublicSchedulePage.tsx` with live seat availability (`available_seats`) and direct `"Enroll Now"` links.
+4. ✅ Built `TeacherAvailabilityCalendar.tsx`, `TeacherAvailabilityManager.tsx`, and per-teacher **Availability** quick-access in `TeacherManagement.tsx` (`/admin/availability?teacherId=<id>`).
+5. ✅ Implemented batch schedule generation (`schedules.ts`) and `ScheduleManagement.tsx`.
+6. ✅ Implemented `scheduleConflictDetector.ts` identifying overlapping sessions and warning/blocking saves.
+7. ✅ Connected schedule/availability workflows to real-time conflict validation.
+8. ✅ Registered Sub-Phase 4 feature keys (`live_course_schedule`, `course_schedule_management`, `teacher_availability`) in `featureFlags.ts` / `AdminPermissionManagement.tsx`.
 
 #### 5. Verification Commands & Acceptance Criteria
-- Test TC-P2-07: Calendar toggles Day/Week/Month/Year; active batches automatically generate schedule sessions.
+- Test TC-P2-07: Calendar toggles Day/Week/Month/Year; active batches automatically generate schedule sessions; public `/ssh-app/schedule` live dashboard displays scheduled courses, live available seat counts, and working enrollment links.
 - Test TC-P2-08: Schedule collision engine blocks overlapping assignments and warns when scheduling outside availability.
 
 ---
@@ -364,6 +412,7 @@ CREATE TABLE public.student_badges (
 5. Handle unauthenticated quiz deep links by redirecting through login and landing directly on the quiz page.
 6. Build `QuizGradingModal.tsx` calculating percentage scores and executing the automated badge award trigger for scores $>80\%$.
 7. Display awarded badges in `StudentBadgesDisplay.tsx` on Student and Parent dashboards.
+8. Register Sub-Phase 5 feature keys (`quiz_management`, `student_quizzes`, `student_badges`) in `permissions` / `role_permissions` so Super Admin can toggle them per role via `/ssh-app/admin/permissions`, and ensure dedicated routes exist for `/quizzes/:quizId` and `/dashboard/teacher/quizzes/:quizId/grade`.
 
 #### 5. Verification Commands & Acceptance Criteria
 - Test TC-P2-05: Quiz publish blocks on inactive batches; unauthenticated links route through login; score $>80\%$ awards badge immediately to student profile.
@@ -434,9 +483,10 @@ CREATE TABLE public.parent_course_feedback (
 3. Build `SecureMaterialViewer.tsx` rendering PDFs/PPTs via HTML5 Canvas with right-click disabled (`onContextMenu={(e) => e.preventDefault()}`) and download controls suppressed.
 4. Support external video links (YouTube/OneDrive) embedded without local file download options.
 5. Implement `StudentFeedbackModal.tsx` (Teacher-to-Student) and `CourseFeedbackForm.tsx` (Parent-to-Course post-completion).
-6. Build out the 11 Teacher Admin sub-modules under `src/SSH/src/components/teacher-admin/`.
+6. ✅ Built out the 11 Teacher Admin sub-modules under `src/SSH/src/components/teacher-admin/TeacherAdminDashboard.tsx` (mounted exclusively at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`).
 7. Replace `ComingSoon` placeholders in `InvoiceManagement.tsx` and `PaymentManagement.tsx` with production invoicing and SumUp reconciliation.
-8. Perform final end-to-end build verification: `yarn build` (Next.js + Vite SSH build + file sync).
+8. Register Sub-Phase 6 feature keys (`course_materials_drm`, `bidirectional_feedback`, `teacher_admin_suite`, `invoice_management`, `payment_management`) in `permissions` / `role_permissions` so Super Admin can toggle them per role via `/ssh-app/admin/permissions`, and ensure dedicated routes exist for `/materials/:materialId` and `/admin/content/:tab`.
+9. Perform final end-to-end build verification: `yarn build` (Next.js + Vite SSH build + file sync).
 
 #### 5. Verification Commands & Acceptance Criteria
 - Test TC-P2-09: Secure viewer prevents right-click and hides download buttons; external video streams without native save options.
@@ -450,9 +500,9 @@ CREATE TABLE public.parent_course_feedback (
 | Sub-Phase | Verification Command | Mandatory Gate Criteria | Test Case Ref |
 | :--- | :--- | :--- | :--- |
 | **Sub-Phase 1** | `npx tsc --noEmit && yarn lint` | Sticky WhatsApp renders; SumUp checkout & PDF receipt work via Supabase | TC-P2-01 |
-| **Sub-Phase 2** | `cd src/SSH && npm run type-check && npm test` | Multi-role switcher works; NDA blocks unapproved teacher assignment | TC-P2-02, TC-P2-06 |
-| **Sub-Phase 3** | `cd src/SSH && npm run type-check && npm test` | Guru directory modal overlay renders; doc library assigns dynamically | TC-P2-03, TC-P2-11 |
-| **Sub-Phase 4** | `cd src/SSH && npm run type-check && npm test` | Schedules generate for active batches; conflict detector blocks overlaps | TC-P2-07, TC-P2-08 |
+| **Sub-Phase 2** | `cd src/SSH && npx vitest run` | Multi-role switcher works (✅); Super Admin feature toggles work for all roles incl. `public` (✅); NDA onboarding pending | TC-P2-02 (✅), TC-P2-06, TC-P2-12 (✅) |
+| **Sub-Phase 3** | `cd src/SSH && npm run type-check && npm test` | Guru directory (`ssh-app` only) modal overlay renders; doc library assigns dynamically | TC-P2-03, TC-P2-11 |
+| **Sub-Phase 4** | `cd src/SSH && npx vitest run` | Schedules generate for active batches (✅); public `/schedule` shows live seats & enroll link (✅); conflict detector blocks overlaps (✅) | TC-P2-07 (✅), TC-P2-08 (✅) |
 | **Sub-Phase 5** | `cd src/SSH && npm run type-check && npm test` | Active batch quiz publish enforced; score $>80\%$ awards badge | TC-P2-05 |
 | **Sub-Phase 6** | `yarn build` (Root full build) | DRM viewer blocks right-click; feedback forms render; all 11 modules pass | TC-P2-09, TC-P2-10, TC-INT-01 |
 

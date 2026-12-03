@@ -6,10 +6,12 @@ import * as LucideIcons from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
+import { usePermissions } from '../../contexts/PermissionContext'
+import RoleSwitcherDropdown from './RoleSwitcherDropdown'
 import RollingText from '../ui/RollingText'
 import logoImage from '/Images/SSH_Logo.png'
 import fallbackLogo from '/Images/Logo.png'
-import { getMenuItemsFromDB, MenuItemType } from '../../lib/api/menus'
+import { getMenuItemsFromDB } from '../../lib/api/menus'
 
 interface NavLink {
   name: string
@@ -28,8 +30,9 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   const [loading, setLoading] = useState(true)
   const location = useLocation()
   const navigate = useNavigate()
-  // Get website auth context
+  // Get website auth & permission contexts
   const { user: websiteUser, signOut: websiteSignOut } = useWebsiteAuth()
+  const { isMenuVisible } = usePermissions()
 
   // Handle logout with navigation to home page
   const handleSignOut = async () => {
@@ -41,9 +44,8 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   useEffect(() => {
     const loadHeaderMenu = async () => {
       try {
-        // Fetch both parent and child header items
+        // Fetch parent header items
         const parentItems = await getMenuItemsFromDB('header')
-        const childItems = await getMenuItemsFromDB('header-child')
 
         // For now, only use parent items in the header navigation
         // You can enhance this later to include dropdowns for children
@@ -56,6 +58,26 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
             icon: item.icon,
             external: item.openInNewTab,
           }))
+          .filter((item) => {
+            if (item.href === '/schedule' || item.href.startsWith('/schedule/')) {
+              return isMenuVisible('live_course_schedule')
+            }
+            if (item.href === '/gurus' || item.href === '/teachers') {
+              return isMenuVisible('public_guru_directory')
+            }
+            return true
+          })
+
+        // Surface Live Schedule link if enabled for current role and not yet added in dynamic_menus
+        if (
+          isMenuVisible('live_course_schedule') &&
+          !menuItems.some((item) => item.href === '/schedule')
+        ) {
+          menuItems.push({
+            name: 'Live Schedule',
+            href: '/schedule',
+          })
+        }
 
         setNavLinks(menuItems)
       } catch (error) {
@@ -66,7 +88,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
     }
 
     loadHeaderMenu()
-  }, [])
+  }, [isMenuVisible])
 
   useEffect(() => {
     const handleScroll = () => {
@@ -129,19 +151,6 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
       transition: { duration: 0.3 },
     },
   }
-  const linkVariants = {
-    initial: {
-      scale: 1,
-      background: 'rgba(0, 0, 0, 0)',
-      color: 'rgba(31, 41, 55, 0.9)',
-    },
-    hover: {
-      scale: 1.05,
-      background: 'rgba(249, 115, 22, 0.1)',
-      color: 'rgba(220, 38, 38, 1)',
-      boxShadow: '0 4px 20px rgba(255, 165, 0, 0.3)',
-    },
-  }
   const mobileMenuVariants = {
     closed: {
       opacity: 0,
@@ -177,21 +186,21 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
         boxShadow: isScrolled ? '0 8px 32px rgba(0, 0, 0, 0.1)' : '0 0 0 rgba(0, 0, 0, 0)',
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 overflow-hidden">
-        <div className="flex items-center justify-between h-16 lg:h-20 max-w-full">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-3 xl:gap-6 h-16 lg:h-20">
           {/* Logo */}
           <motion.div
             variants={logoVariants}
             initial="initial"
             whileHover="hover"
-            className="flex items-center gap-4 flex-shrink-0"
+            className="flex items-center gap-2 sm:gap-3 flex-shrink-0 min-w-0"
           >
-            <Link to="/" className="flex items-center gap-4">
-              <div className="relative">
+            <Link to="/" className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="relative flex-shrink-0">
                 <img
                   src={logoImage}
                   alt="eYogi Gurukul"
-                  className="h-10 w-10 lg:h-12 lg:w-12 object-contain"
+                  className="h-11 w-11 sm:h-11 sm:w-11 lg:h-12 lg:w-12 object-contain"
                   onError={(e) => {
                     // Fallback to Logo.png if eyogiTextLess.png fails
                     const target = e.target as HTMLImageElement
@@ -199,96 +208,77 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                   }}
                 />
               </div>
-              <div className="hidden sm:block">
+              <div className="min-w-0">
                 <div className="flex flex-col">
-                  <h1 className="text-lg lg:text-xl font-bold bg-gradient-to-r from-orange-400 to-red-500 bg-clip-text text-transparent whitespace-nowrap">
+                  <span className="text-[11px] sm:text-base lg:text-lg font-bold bg-gradient-to-r from-orange-400 to-red-500 bg-clip-text text-transparent whitespace-nowrap leading-tight">
                     SSH University
-                  </h1>
-                  <h2 className="text-xs lg:text-sm font-medium text-gray-600 whitespace-nowrap">
+                  </span>
+                  <span className="text-[9px] sm:text-xs font-medium text-gray-600 whitespace-nowrap leading-tight">
                     eYogi Gurukul
-                  </h2>
+                  </span>
                 </div>
               </div>
             </Link>
           </motion.div>
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center gap-2 flex-1 justify-center min-w-0">
-            {!loading &&
-              navLinks.map((link) => (
-                <motion.div
-                  key={link.name}
-                  variants={linkVariants}
-                  initial="initial"
-                  whileHover="hover"
-                  whileTap={{ scale: 0.98 }}
-                >
-                  {link.external ? (
+          {/* Desktop Pill Navigation */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center flex-1 justify-center min-w-0 px-2"
+          >
+            <div className="inline-flex items-center gap-1 max-w-full overflow-x-auto rounded-full bg-white/80 backdrop-blur-md border border-orange-200/70 px-1.5 py-1 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {!loading &&
+                navLinks.map((link) => {
+                  const isActive =
+                    location.pathname === link.href ||
+                    (link.href !== '/' && location.pathname.startsWith(`${link.href}/`))
+                  const IconComponent = link.icon
+                    ? (LucideIcons[
+                        link.icon as keyof typeof LucideIcons
+                      ] as React.ComponentType<{ className?: string }>)
+                    : null
+
+                  return link.external ? (
                     <a
+                      key={link.name}
                       href={link.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-3 py-2 rounded-lg text-sm font-medium transition-all duration-300 flex items-center space-x-1 relative overflow-hidden whitespace-nowrap text-gray-700 hover:text-gray-900"
+                      className="px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 text-gray-700 hover:text-orange-700 hover:bg-orange-50"
                     >
-                      {link.icon &&
-                        (() => {
-                          const IconComponent = LucideIcons[
-                            link.icon as keyof typeof LucideIcons
-                          ] as React.ComponentType<{ className?: string }>
-                          return IconComponent ? <IconComponent className="w-4 h-4" /> : null
-                        })()}
+                      {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
                       <span>{link.name}</span>
                     </a>
                   ) : (
                     <Link
+                      key={link.name}
                       to={link.href}
-                      className={`px-3 py-2 rounded-lg text-sm font-medium transition-all duration-300 flex items-center space-x-1 relative overflow-hidden whitespace-nowrap ${
-                        location.pathname === link.href
-                          ? 'text-gray-900 bg-orange-100 shadow-lg'
-                          : 'text-gray-700 hover:text-gray-900'
+                      className={`px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
+                        isActive
+                          ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
+                          : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
                       }`}
                     >
-                      {link.icon &&
-                        (() => {
-                          const IconComponent = LucideIcons[
-                            link.icon as keyof typeof LucideIcons
-                          ] as React.ComponentType<{ className?: string }>
-                          return IconComponent ? <IconComponent className="w-4 h-4" /> : null
-                        })()}
+                      {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
                       <span>{link.name}</span>
-                      {location.pathname === link.href && (
-                        <motion.div
-                          className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-orange-400 to-red-500"
-                          layoutId="activeTab"
-                          transition={{ duration: 0.3 }}
-                        />
-                      )}
                     </Link>
-                  )}
-                </motion.div>
-              ))}
-            {/* Main Site Link */}
-            <motion.div
-              variants={linkVariants}
-              initial="initial"
-              whileHover="hover"
-              whileTap={{ scale: 0.98 }}
-              className="ml-2 pl-2 border-l border-gray-300 flex-shrink-0"
-            >
+                  )
+                })}
+              {/* Main Site Pill Link */}
               <a
                 href="/"
                 onClick={() => (window.location.href = '/')}
-                className="px-3 py-2 rounded-lg text-sm font-medium transition-all duration-300 flex items-center relative overflow-hidden text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 whitespace-nowrap"
+                className="ml-0.5 px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center whitespace-nowrap flex-shrink-0 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70"
               >
                 <span>← eYogi Gurukul</span>
               </a>
-            </motion.div>
+            </div>
           </nav>
           {/* Right side - Auth & CTA */}
-          <div className="flex items-center space-x-4 flex-shrink-0">
-            {/* Fixed width container to maintain alignment */}
-            <div className="hidden lg:flex items-center justify-end w-72 max-w-xs">
+          <div className="flex items-center gap-3 flex-shrink-0">
+            <div className="hidden lg:flex items-center justify-end flex-shrink-0">
               {websiteUser ? (
                 <div className="flex items-center gap-2">
+                  <RoleSwitcherDropdown variant="header" />
                   <motion.div
                     className="flex items-center gap-2 px-2 py-1 rounded-lg bg-white/20 backdrop-blur-md border border-white/30 text-gray-800 shadow-lg hover:shadow-xl transition-all duration-300 min-w-0 max-w-48"
                     whileHover={{ scale: 1.02 }}
@@ -481,6 +471,12 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                         <div className="flex items-center space-x-3 px-3 py-2 text-gray-800">
                           <User className="w-4 h-4" />
                           <span>{websiteUser.full_name || websiteUser.email || 'User'}</span>
+                        </div>
+                        <div className="px-3 py-1">
+                          <RoleSwitcherDropdown
+                            variant="header"
+                            onRoleSwitched={() => setIsMobileMenuOpen(false)}
+                          />
                         </div>
                         <Link
                           to="/dashboard"

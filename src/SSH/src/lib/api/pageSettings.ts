@@ -4,7 +4,7 @@ import { queryCache, CACHE_DURATIONS, createCacheKey } from '../cache'
 export interface PageSettings {
   id: string
   page_slug: string
-  page_type: 'gurukuls' | 'courses' | 'home' | 'about' | 'contact'
+  page_type: 'gurukuls' | 'courses' | 'home' | 'about' | 'contact' | 'schedule'
   hero_title?: string
   hero_subtitle?: string
   hero_description?: string
@@ -238,9 +238,7 @@ export async function updatePageSettings(
       .select('*')
       .eq('page_slug', slug)
 
-    if (fetchError || !existingData || existingData.length === 0) {
-      throw new Error(`Page settings record not found for slug: ${slug}`)
-    }
+    const recordExists = !fetchError && existingData && existingData.length > 0
 
     // Filter updates to only include actual database columns
     const dbUpdates: Record<string, any> = {}
@@ -292,6 +290,18 @@ export async function updatePageSettings(
       if (updates[field as keyof PageSettings] !== undefined) {
         dbUpdates[field] = updates[field as keyof PageSettings]
       }
+    }
+
+    if (!recordExists) {
+      const inferredType = (updates.page_type || slug) as PageSettings['page_type']
+      return createPageSettings(
+        {
+          page_slug: slug,
+          page_type: inferredType,
+          ...dbUpdates,
+        } as Omit<PageSettings, 'id' | 'created_at' | 'updated_at'>,
+        userId,
+      )
     }
 
     // Only include timestamp if explicitly provided
@@ -440,6 +450,17 @@ export async function resetPageSettings(slug: string, userId?: string): Promise<
       cta_title: 'Ready to Begin Your Journey?',
       cta_description:
         'Choose your path of learning and connect with the timeless wisdom of Vedic traditions.',
+    },
+    schedule: {
+      hero_title: 'Upcoming & Active Course Schedule',
+      hero_subtitle: 'Live Course Schedule Dashboard',
+      hero_description:
+        'Browse live class schedules, check real-time seat availability, and enroll directly into open batches.',
+      hero_cta_button_text: 'Browse All Courses',
+      hero_cta_button_link: '/courses',
+      seo_title: 'Live Course Schedule | eYogi Gurukul',
+      seo_description:
+        'View live Vedic course schedules, teacher assignments, and real-time seat availability at eYogi Gurukul.',
     },
   }
 

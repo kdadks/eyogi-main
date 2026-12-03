@@ -214,10 +214,12 @@ FOR EACH ROW EXECUTE FUNCTION public.check_teacher_approval_before_assignment();
 
 ---
 
-## 5. Public Guru / Teachers Directory & SEO Profile Architecture
+## 5. Public Guru / Teachers Directory & SEO Profile Architecture (`ssh-app` Only)
 
 ### 5.1 Public Architecture
-- Accessible in Header: `/gurus` or `/teachers`.
+- Hosted exclusively under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
+- Accessible in the `ssh-app` Header Menu: `/gurus` or `/teachers` (served at `/ssh-app/gurus` and `/ssh-app/teachers` via `src/SSH/src/App.tsx`), with page visibility and menu placement controlled from `/ssh-app/admin/content`.
+- **Dedicated Modal Route**: Clicking a Guru tile opens `GuruDetailModal` and updates the URL to `/gurus/:slug` (and direct navigation to `/ssh-app/gurus/:slug` opens the directory with that Guru modal active) for direct access and troubleshooting.
 - Fast Supabase query: `SELECT * FROM gurus WHERE is_active = true ORDER BY sort_order ASC`.
 - Responsive tile grid rendering professional headshot, name, titles, and teaching specialty tags.
 - Modal overlay loaded on click without page reload, containing tabbed navigation: *Overview, Credentials, Achievements, Involvement*.
@@ -451,7 +453,41 @@ BEGIN
   );
 END;
 $$ LANGUAGE plpgsql;
+
+-- 4. Public Live Schedule View (Safe Seat Availability without Student PII)
+CREATE OR REPLACE VIEW public.public_course_schedule_view AS
+SELECT
+  cs.id AS schedule_id,
+  cs.course_id,
+  c.title AS course_title,
+  cs.batch_id,
+  b.name AS batch_name,
+  b.max_students,
+  COUNT(e.id) FILTER (WHERE e.status IN ('approved', 'active', 'pending'))::INT AS enrolled_count,
+  GREATEST(b.max_students - COUNT(e.id) FILTER (WHERE e.status IN ('approved', 'active', 'pending'))::INT, 0) AS available_seats,
+  cs.teacher_id,
+  cs.schedule_date,
+  cs.start_time,
+  cs.end_time,
+  cs.duration_minutes,
+  cs.status,
+  cs.room_or_zoom_link
+FROM public.course_schedules cs
+JOIN public.courses c ON c.id = cs.course_id
+JOIN public.batches b ON b.id = cs.batch_id
+LEFT JOIN public.enrollments e ON e.batch_id = b.id
+WHERE cs.status != 'Cancelled'
+  AND b.is_active = true
+GROUP BY cs.id, c.title, b.name, b.max_students;
 ```
+
+### 9.2 Live Course Schedule Dashboard (`ssh-app` Route: `/schedule` — Public & All Roles via Module 12)
+- **Separate Route**: Registered in `src/SSH/src/App.tsx` as `/schedule` and `/schedule/:scheduleId` (accessible at `/ssh-app/schedule`), linked in `ssh-app` navigation via `/ssh-app/admin/content`.
+- **Module 12 Feature Gate**: Wrapped in `<FeatureGate featureKey="live_course_schedule">` so it is visible to **`public`** and **every authenticated role** (`student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, `admin`) whenever Super Admin enables `live_course_schedule` for that role in `/ssh-app/admin/permissions`.
+- **Component**: `src/SSH/src/pages/PublicSchedulePage.tsx` (read-only live dashboard; `public_course_schedule_view` grants `SELECT` to both `anon` and `authenticated` roles without exposing student PII).
+- **Live Updates**: Queries `public_course_schedule_view` and subscribes to Supabase Realtime changes on `course_schedules` and `enrollments` so schedule slots and remaining seat counts update live without exposing individual student records.
+- **Seat Availability Display**: Renders `available_seats` out of `max_students` per batch/session (e.g., `"5 of 20 seats available"` or `"Batch Full"` badge when `available_seats = 0`).
+- **Direct Enrollment Link**: Each scheduled course/batch entry includes an **"Enroll Now"** link/button routing to `/courses/${course_id}?batch=${batch_id}` (within `ssh-app`), pre-selecting the batch in the enrollment flow (or prompting sign-in/registration if unauthenticated). Disabled/marked `"Batch Full"` when `available_seats <= 0`.
 
 ---
 
@@ -498,9 +534,15 @@ In `src/SSH/src/components/materials/SecureMaterialViewer.tsx`:
 
 ---
 
-## 11. Custom CMS Consolidation in SSH Admin Portal
+## 11. Custom CMS Consolidation in SSH Admin Portal (`/ssh-app/admin/content`)
 
-With PayloadCMS and Neon decommissioned, the **Custom CMS** inside the SSH Admin Portal (`src/SSH/src/components/admin/`) manages all website and institutional content via Supabase:
+With PayloadCMS and Neon decommissioned, the **Custom CMS** inside the SSH Admin Portal (`src/SSH/src/components/admin/ContentManagement.tsx` at `/ssh-app/admin/content`) is the single control plane for all website, institutional pages, and menu options via Supabase.
+
+### 11.1 Mandatory CMS & Dedicated Routing Rules
+1. **All New Pages & Menu Options Controlled via `/ssh-app/admin/content`**: Every new page (e.g., `/gurus`, `/teachers`, `/schedule`, `/policies`) and every new header/footer menu option must be registered in `ContentManagement.tsx` (`PageCMSEditor`, `HeaderMenuManagement`, `FooterMenuManagement`) and persisted in Supabase (`page_settings`, `pages`, `dynamic_menus`)—never hardcoded.
+2. **Dedicated Route per Page, Tab & Modal**: Every page, CMS editor tab, and modal/detail view must expose its own deterministic URL route in `src/SSH/src/App.tsx` for direct access, bookmarking, and troubleshooting:
+   - Public pages & URL-synced modals: `/gurus`, `/gurus/:slug`, `/teachers`, `/schedule`, `/schedule/:scheduleId`, `/courses/:id`, `/quizzes/:quizId`, `/materials/:materialId`, `/onboarding/nda`
+   - Admin CMS & module routes: `/admin/content`, `/admin/content/:tab` (`pages`, `home-cms`, `about-cms`, `header-menu`, `footer-menu`, `social-media`, `gurus`, `schedule`), `/admin/gurus`, `/admin/documents`, `/admin/donations`, `/admin/teacher-approvals`, `/admin/permissions`
 
 | CMS Section in SSH Admin | Managed Supabase Table | Purpose on eYogi Main Website |
 | :--- | :--- | :--- |
@@ -517,15 +559,58 @@ With PayloadCMS and Neon decommissioned, the **Custom CMS** inside the SSH Admin
 
 ---
 
-## 12. Sub-Phase Technical Mapping & Engineering Dependency Order
+## 12. Super Admin Feature Toggle & Role Visibility Architecture (`/ssh-app/admin/permissions`)
+
+### 12.1 Extending Existing Permissions Engine
+The existing `/ssh-app/admin/permissions` module (`src/SSH/src/components/admin/AdminPermissionManagement.tsx`, `src/SSH/src/contexts/PermissionContext.tsx`, `src/SSH/src/lib/api/permissions.ts`) currently manages resource/action permissions and `menu_visible` flags for `admin`, `business_admin`, `teacher`, `student`, and `parent`. Phase 2 extends this engine into a **Super Admin Feature Toggle & Role Visibility Matrix** covering **all** Phase 1 and Phase 2 capabilities across every role, including **`public`** (unauthenticated visitors) and **`teacher_admin`**.
+
+### 12.2 Database Schema Extensions (Supabase)
+
+```sql
+-- 1. Extend permissions table to act as the unified Feature & Permission Registry
+ALTER TABLE public.permissions
+  ADD COLUMN IF NOT EXISTS feature_key TEXT UNIQUE,
+  ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'general',
+  ADD COLUMN IF NOT EXISTS is_feature_flag BOOLEAN NOT NULL DEFAULT true;
+
+-- 2. Extend role_permissions to support feature ON/OFF toggles, menu visibility, and scheduled go-live
+ALTER TABLE public.role_permissions
+  ADD COLUMN IF NOT EXISTS is_enabled BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS menu_visible BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS visible_from TIMESTAMPTZ;
+
+-- 3. RLS: Public/Anonymous read for 'public' role feature flags; write restricted to super_admin
+CREATE POLICY "Public read public feature flags" ON public.role_permissions
+  FOR SELECT USING (role = 'public');
+
+CREATE POLICY "Super Admin manage role_permissions" ON public.role_permissions
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND role = 'super_admin'
+    )
+  );
+```
+
+### 12.3 Runtime Evaluation & `<FeatureGate>` Enforcement
+- **Role Resolution**: Unauthenticated visitors resolve against `role = 'public'`; authenticated users resolve against their active role in `MultiRoleContext` (`student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, `admin`, `super_admin`).
+- **Evaluation Rule**: A feature `feature_key` is active for a role iff `is_enabled = true AND (visible_from IS NULL OR now() >= visible_from)`.
+- **UI & Route Gating**:
+  - `PermissionContext.tsx` exposes `isFeatureEnabled(featureKey)` and `isMenuVisible(featureKey)` with Supabase Realtime invalidation on `role_permissions` changes.
+  - `<FeatureGate featureKey="...">` wraps routes and UI sections in `ssh-app` (and `eyogi-main` queries `role = 'public'` flags for public Next.js features such as Donations or WhatsApp button), hiding disabled navigation items and blocking direct route access.
+  - `AdminPermissionManagement.tsx` (`/ssh-app/admin/permissions`) groups all features by category (`Public Portal`, `Academics & Schedule`, `Quizzes & Materials`, `Onboarding & Documents`, `Admin & Finance`) with role tabs including **Public** and **Teacher Admin**, ON/OFF switches, `menu_visible` toggles, and optional `visible_from` scheduling.
+
+---
+
+## 13. Sub-Phase Technical Mapping & Engineering Dependency Order
 
 The implementation is mapped to [Phase 2 Implementation Plan.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Phase%202%20Implementation%20Plan.md) across 6 sub-phases:
 
 | Sub-Phase | Core Technical Scope | Database Targets (Supabase) | Key Component / Service Paths |
 | :--- | :--- | :--- | :--- |
 | **Sub-Phase 1** | WhatsApp button, SumUp donations, Custom CMS bridge | Supabase: `donation_records`, `page_settings` | `WhatsAppStickyButton.tsx`, `/api/donations/*`, `donationReceiptGenerator.ts` |
-| **Sub-Phase 2** | Multi-Role identity engine, Teacher onboarding & NDA lock | Supabase: `user_roles`, `document_signatures`, `teachers` triggers | `MultiRoleContext.tsx`, `RoleSwitcherDropdown.tsx`, `EmbeddedNDAModal.tsx` |
-| **Sub-Phase 3** | Public Guru directory, SEO profiles, Document Library | Supabase: `gurus`, `document_library`, `document_assignments` | `GurusPage.tsx`, `GuruDetailModal.tsx`, `EnterpriseDocumentLibrary.tsx` |
-| **Sub-Phase 4** | Master schedule calendar, teacher availability, conflict engine | Supabase: `course_schedules`, `teacher_availability` | `MasterCalendarView.tsx`, `TeacherAvailabilityCalendar.tsx`, `scheduleConflictDetector.ts` |
+| **Sub-Phase 2** | Multi-Role identity engine, Teacher onboarding & NDA lock, Super Admin feature toggles (`public` + all roles) | Supabase: `user_roles`, `document_signatures`, `teachers` triggers, `permissions`, `role_permissions` | `MultiRoleContext.tsx`, `PermissionContext.tsx`, `AdminPermissionManagement.tsx`, `FeatureGate.tsx`, `EmbeddedNDAModal.tsx` |
+| **Sub-Phase 3** | Public Guru directory (`ssh-app` only, not `eyogi-main`), SEO profiles, Document Library | Supabase: `gurus`, `document_library`, `document_assignments` | `GurusPage.tsx`, `GuruDetailModal.tsx`, `EnterpriseDocumentLibrary.tsx` |
+| **Sub-Phase 4** | Master schedule calendar, public `/schedule` live dashboard (seat count + enroll link), teacher availability, conflict engine | Supabase: `course_schedules`, `teacher_availability`, `public_course_schedule_view` | `PublicSchedulePage.tsx`, `MasterCalendarView.tsx`, `TeacherAvailabilityCalendar.tsx`, `scheduleConflictDetector.ts` |
 | **Sub-Phase 5** | Quiz authoring, active batch lock, student runner, badges (>80%) | Supabase: `quizzes`, `quiz_questions`, `quiz_attempts`, `student_badges` | `QuizCreatorModal.tsx`, `QuizRunnerView.tsx`, `QuizGradingModal.tsx`, `StudentBadgesDisplay.tsx` |
 | **Sub-Phase 6** | Course materials DRM, bidirectional feedback, Teacher Admin | Supabase: `course_materials`, `student_course_feedback`, `parent_course_feedback` | `SecureMaterialViewer.tsx`, `TeacherAdminDashboard.tsx`, `InvoiceManagement.tsx` |

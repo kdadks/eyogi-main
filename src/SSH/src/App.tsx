@@ -11,6 +11,7 @@ import AdminProtectedRoute from './components/auth/AdminProtectedRoute'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import CookieConsentBanner from './components/tracking/CookieConsentBanner'
 import PageTracker from './components/tracking/PageTracker'
+import WhatsAppStickyButton from './components/layout/WhatsAppStickyButton'
 
 // Lazy load SSH Website Components
 const HomePage = lazy(() => import('./pages/HomePage'))
@@ -20,6 +21,7 @@ const CoursesPage = lazy(() => import('./pages/CoursesPage'))
 const GurukulPage = lazy(() => import('./pages/GurukulPage'))
 const GurukulDetailPage = lazy(() => import('./pages/GurukulDetailPage'))
 const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage'))
+const PublicSchedulePage = lazy(() => import('./pages/PublicSchedulePage'))
 const QuizAnswerPage = lazy(() => import('./pages/QuizAnswerPage'))
 const LegalPageDisplay = lazy(() => import('./components/legal/LegalPageDisplay'))
 const CertificateViewer = lazy(() => import('./components/certificates/CertificateViewer'))
@@ -31,6 +33,7 @@ const TeacherDashboard = lazy(() => import('./pages/dashboard/TeacherDashboard')
 const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage'))
 const ParentsDashboard = lazy(() => import('./pages/dashboard/parents/ParentsDashboard'))
 const TeacherStudentManagement = lazy(() => import('./components/teacher/TeacherStudentManagement'))
+const TeacherSchedulePortalPage = lazy(() => import('./pages/dashboard/TeacherSchedulePortalPage'))
 
 // Lazy load Admin Components
 const AdminLogin = lazy(() => import('./components/auth/AdminLogin'))
@@ -59,6 +62,13 @@ const GDPRDeletionManagement = lazy(() => import('./components/admin/GDPRDeletio
 const AuditTrailManagement = lazy(() => import('./components/admin/AuditTrailManagement'))
 const ReportsManagement = lazy(() => import('./components/admin/ReportsManagement'))
 const ParentStudentBinding = lazy(() => import('./components/admin/ParentStudentBinding'))
+const ScheduleManagement = lazy(() => import('./components/admin/ScheduleManagement'))
+const TeacherAvailabilityManager = lazy(
+  () => import('./components/admin/TeacherAvailabilityManager'),
+)
+const TeacherAdminDashboard = lazy(
+  () => import('./components/teacher-admin/TeacherAdminDashboard'),
+)
 // Loading component
 const LoadingFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-white to-red-50">
@@ -113,6 +123,8 @@ function App() {
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/courses" element={<CoursesPage />} />
+            <Route path="/schedule" element={<PublicSchedulePage />} />
+            <Route path="/schedule/:scheduleId" element={<PublicSchedulePage />} />
             <Route path="/gurukuls" element={<GurukulPage />} />
             <Route path="/quiz-answer" element={<QuizAnswerPage />} />
             {/* Legal Pages Route */}
@@ -155,6 +167,22 @@ function App() {
               }
             />
             <Route
+              path="/dashboard/teacher/schedule"
+              element={
+                <ProtectedRoute requiredRoles={['teacher', 'admin', 'super_admin']}>
+                  <TeacherSchedulePortalPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/teacher/availability"
+              element={
+                <ProtectedRoute requiredRoles={['teacher', 'admin', 'super_admin']}>
+                  <TeacherSchedulePortalPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/dashboard/parent"
               element={
                 <ProtectedRoute requiredRole="parent">
@@ -167,6 +195,22 @@ function App() {
               element={
                 <ProtectedRoute requiredRole="business_admin">
                   <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/teacher_admin"
+              element={
+                <ProtectedRoute requiredRoles={['teacher_admin', 'admin', 'super_admin']}>
+                  <TeacherAdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/teacher_admin/:module"
+              element={
+                <ProtectedRoute requiredRoles={['teacher_admin', 'admin', 'super_admin']}>
+                  <TeacherAdminDashboard />
                 </ProtectedRoute>
               }
             />
@@ -187,14 +231,22 @@ function App() {
               <Route path="permissions" element={<AdminPermissionManagement />} />
               {/* Course Management */}
               <Route path="courses" element={<CourseManagement />} />
+              <Route path="courses/new" element={<CourseManagement />} />
+              <Route path="courses/add" element={<CourseManagement />} />
+              <Route path="courses/:courseId" element={<CourseManagement />} />
+              <Route path="courses/:courseId/edit" element={<CourseManagement />} />
               <Route path="course-assignments" element={<CourseAssignmentManagement />} />
               <Route path="enrollments" element={<EnrollmentManagement />} />
               <Route path="gurukuls" element={<GurukulManagement />} />
               <Route path="certificates" element={<CertificateManagement />} />
               <Route path="content" element={<ContentManagement />} />
+              <Route path="content/:tab" element={<ContentManagement />} />
               <Route path="media" element={<MediaManagement />} />
               <Route path="analytics" element={<AdminAnalytics />} />
               <Route path="batches" element={<BatchManagement />} />
+              <Route path="schedule" element={<ScheduleManagement />} />
+              <Route path="schedule/:scheduleId" element={<ScheduleManagement />} />
+              <Route path="availability" element={<TeacherAvailabilityManager />} />
               <Route path="students" element={<StudentManagement />} />
               <Route path="teachers" element={<TeacherManagement />} />
               <Route path="teachers/:teacherId" element={<TeacherDetailView />} />
@@ -237,6 +289,8 @@ function App() {
       />
       {/* Cookie Consent Banner - Show only on public website pages (not admin or dashboard) */}
       {!isAdminRoute && !isDashboardRoute && <CookieConsentBanner />}
+      {/* Sticky WhatsApp Support Button - Show on all public pages */}
+      {!isAdminRoute && !isDashboardRoute && <WhatsAppStickyButton />}
     </div>
   )
 }

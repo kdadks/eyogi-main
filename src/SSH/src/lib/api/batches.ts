@@ -15,7 +15,7 @@ import {
 export async function getBatches(filters?: {
   gurukul_id?: string
   teacher_id?: string
-  status?: string
+  status?: string | string[]
   is_active?: boolean
 }): Promise<Batch[]> {
   try {
@@ -45,7 +45,11 @@ export async function getBatches(filters?: {
       query = query.eq('teacher_id', filters.teacher_id)
     }
     if (filters?.status) {
-      query = query.eq('status', filters.status)
+      if (Array.isArray(filters.status)) {
+        query = query.in('status', filters.status)
+      } else {
+        query = query.eq('status', filters.status)
+      }
     }
     if (filters?.is_active !== undefined) {
       query = query.eq('is_active', filters.is_active)

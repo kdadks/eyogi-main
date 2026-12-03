@@ -24,13 +24,33 @@ export interface UserPreferences {
     reduced_motion?: boolean
   }
 }
+export type UserRole =
+  | 'student'
+  | 'teacher'
+  | 'teacher_admin'
+  | 'admin'
+  | 'business_admin'
+  | 'super_admin'
+  | 'parent'
+
+export interface UserRoleAssignment {
+  id: string
+  user_id: string
+  role: UserRole
+  is_active: boolean
+  is_primary: boolean
+  assigned_by?: string | null
+  created_at?: string
+  updated_at?: string
+}
+
 export interface User {
   id: string
   email: string
   password_hash?: string | null
   full_name?: string | null
   avatar_url?: string | null
-  role: 'student' | 'teacher' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
+  role: 'student' | 'teacher' | 'teacher_admin' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
   status?: 'active' | 'inactive' | 'suspended' | 'pending_verification'
   date_of_birth?: string | null
   phone?: string | null
@@ -330,7 +350,7 @@ export type Profile = {
   address: Address | null
   emergency_contact: EmergencyContact | null
   preferences: UserPreferences | null
-  role: 'student' | 'teacher' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
+  role: 'student' | 'teacher' | 'teacher_admin' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
   student_id: string | null
   teacher_code: string | null
   parent_id: string | null
@@ -586,4 +606,85 @@ export interface BatchAttendanceSummary {
   total_sessions: number
   average_attendance_percentage: number
   student_summaries: StudentAttendanceSummary[]
+}
+
+export interface TeacherAvailabilitySlot {
+  id: string
+  teacher_id: string
+  day_of_week?: number | null
+  specific_date?: string | null
+  start_time: string
+  end_time: string
+  is_recurring: boolean
+  effective_start: string
+  effective_end?: string | null
+  is_available: boolean
+  notes?: string | null
+  created_at: string
+  updated_at: string
+  teacher?: {
+    id: string
+    full_name?: string | null
+    email?: string | null
+  }
+}
+
+export interface CourseSchedule {
+  id: string
+  course_id: string
+  batch_id: string
+  teacher_id: string
+  schedule_date: string
+  start_time: string
+  end_time: string
+  duration_minutes?: number
+  status: 'Scheduled' | 'Completed' | 'Cancelled'
+  room_or_zoom_link?: string | null
+  notes?: string | null
+  created_at: string
+  updated_at: string
+  course?: {
+    id: string
+    title: string
+    slug?: string
+    delivery_method?: string
+    gurukul_id?: string
+    max_students?: number
+  }
+  batch?: {
+    id: string
+    name: string
+    max_students?: number
+    is_active?: boolean
+    status?: string
+  }
+  teacher?: {
+    id: string
+    full_name?: string | null
+    email?: string | null
+  }
+}
+
+export interface PublicScheduleEntry {
+  schedule_id: string
+  course_id: string
+  course_title: string
+  course_slug?: string | null
+  delivery_method?: string | null
+  gurukul_id?: string | null
+  gurukul_name?: string | null
+  batch_id: string
+  batch_name: string
+  batch_end_date?: string | null
+  max_students: number
+  enrolled_count: number
+  available_seats: number
+  teacher_id: string
+  teacher_name?: string | null
+  schedule_date: string
+  start_time: string
+  end_time: string
+  duration_minutes?: number | null
+  status: string
+  room_or_zoom_link?: string | null
 }

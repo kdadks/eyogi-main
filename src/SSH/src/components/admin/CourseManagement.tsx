@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { SafeReactQuill } from '../ui/SafeReactQuill'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Course, Gurukul, Syllabus } from '@/types'
 import { useRefresh } from '@/contexts/RefreshContext'
 import {
+  getCourse,
   getCourses,
   createCourse,
   updateCourse,
@@ -91,35 +93,73 @@ function parseHtmlToOutcomes(htmlContent: string): string[] {
  * Convert learning outcomes array to HTML for ReactQuill display
  * Recreates the bulleted list format that was originally used
  */
-function outcomesToHtml(outcomes: string[]): string {
+function outcomesToHtml(outcomes: string[] | string | null | undefined): string {
   // Safety checks
-  if (!outcomes || !Array.isArray(outcomes) || outcomes.length === 0) {
+  if (!outcomes) {
+    return ''
+  }
+
+  let outcomeList: string[] = []
+  if (typeof outcomes === 'string') {
+    const trimmed = outcomes.trim()
+    if (!trimmed) return ''
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) {
+          outcomeList = parsed.filter((item): item is string => typeof item === 'string')
+        }
+      } catch {
+        outcomeList = [trimmed]
+      }
+    } else if (trimmed.includes('<ul>') || trimmed.includes('<ol>') || trimmed.includes('<li>')) {
+      return sanitizeHtml(trimmed)
+    } else {
+      outcomeList = trimmed.split('\n').map((s) => s.trim()).filter(Boolean)
+    }
+  } else if (Array.isArray(outcomes)) {
+    outcomeList = outcomes
+  } else {
+    return ''
+  }
+
+  if (outcomeList.length === 0) {
     return ''
   }
 
   try {
-    // Filter out empty outcomes
-    const validOutcomes = outcomes.filter((outcome) => {
-      if (!outcome || typeof outcome !== 'string') return false
-      const cleanText = outcome.replace(/<[^>]*>/g, '').trim()
-      return cleanText.length > 0
+    // Expand any array items that themselves contain HTML <li> lists
+    const expandedItems: string[] = []
+    outcomeList.forEach((outcome) => {
+      if (!outcome || typeof outcome !== 'string') return
+      const trimmed = outcome.trim()
+      if (!trimmed) return
+
+      if (trimmed.includes('<li')) {
+        const tempDiv = document.createElement('div')
+        tempDiv.innerHTML = sanitizeHtml(trimmed)
+        const lis = tempDiv.querySelectorAll('li')
+        if (lis.length > 0) {
+          lis.forEach((li) => {
+            const text = li.innerHTML.trim()
+            if (text) expandedItems.push(text)
+          })
+          return
+        }
+      }
+
+      const cleanText = trimmed.replace(/<[^>]*>/g, '').trim()
+      if (cleanText.length > 0) {
+        expandedItems.push(sanitizeHtml(cleanText))
+      }
     })
 
-    if (validOutcomes.length === 0) {
+    if (expandedItems.length === 0) {
       return ''
     }
 
-    // Create a bulleted list (unordered list) with the outcomes
-    const listItems = validOutcomes
-      .map((outcome) => {
-        // Strip any HTML tags that might be in the outcome string
-        const cleanText = outcome.replace(/<[^>]*>/g, '').trim()
-        return `<li>${sanitizeHtml(cleanText)}</li>`
-      })
-      .join('')
-
-    const result = `<ul>${listItems}</ul>`
-    return result
+    const listItems = expandedItems.map((item) => `<li>${item}</li>`).join('')
+    return `<ul>${listItems}</ul>`
   } catch (error) {
     console.error('🔴 outcomesToHtml - FATAL ERROR:', error)
     return ''
@@ -204,11 +244,11 @@ interface CourseFormData {
   learning_outcomes: string[]
   includes_certificate?: boolean
   certificate_template_id?: string
-  image_url?: string
-  cover_image_url?: string
-  video_preview_url?: string
+  image_url?: string | null
+  cover_image_url?: string | null
+  video_preview_url?: string | null
   syllabus: Syllabus | null
-  resources?: Array<{ name: string; url: string; type: string }>
+  resources?: Array<{ name?: string; title?: string; url: string; type: string }>
   is_active: boolean
   featured?: boolean
   tags?: string[]
@@ -217,6 +257,16 @@ interface CourseFormData {
   teacher_id?: string
   part?: string // Optional part identifier (A, B, C, D, etc.)
 }
+const QUILL_LIST_MODULES = {
+  toolbar: [
+    [{ header: [1, 2, 3, 4, 5, 6, false] }],
+    ['bold', 'italic', 'underline', 'strike'],
+    [{ list: 'ordered' }, { list: 'bullet' }],
+    [{ indent: '-1' }, { indent: '+1' }],
+    ['clean'],
+  ],
+}
+
 const initialFormData: CourseFormData = {
   gurukul_id: '',
   course_number: '',
@@ -285,6 +335,10 @@ export default function CourseManagement() {
     onConfirm: () => {},
   })
   const { refreshKey } = useRefresh()
+  const { courseId } = useParams<{ courseId?: string }>()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const isAdminCoursesRoute = location.pathname.startsWith('/admin/courses')
 
   useEffect(() => {
     loadData()
@@ -319,12 +373,21 @@ export default function CourseManagement() {
       setPrerequisitesEditorValue(typeof prereqValue === 'string' ? prereqValue : '')
 
       // Sync syllabus modules
-      if (formData.syllabus?.modules) {
-        setSyllabusModules(formData.syllabus.modules)
-      } else if (formData.syllabus?.classes) {
+      let parsedSyllabus: (Syllabus & { modules?: Array<{ title: string; sessions: number }> }) | null =
+        formData.syllabus as (Syllabus & { modules?: Array<{ title: string; sessions: number }> }) | null
+      if (typeof parsedSyllabus === 'string') {
+        try {
+          parsedSyllabus = JSON.parse(parsedSyllabus)
+        } catch {
+          parsedSyllabus = null
+        }
+      }
+      if (parsedSyllabus?.modules) {
+        setSyllabusModules(parsedSyllabus.modules)
+      } else if (parsedSyllabus?.classes) {
         // Backward compatibility: convert classes to modules
         setSyllabusModules(
-          formData.syllabus.classes.map((cls: any) => ({
+          parsedSyllabus.classes.map((cls) => ({
             title: `Class ${cls.number}: ${cls.title}`,
             sessions: cls.duration ? 1 : 0,
           })),
@@ -333,9 +396,15 @@ export default function CourseManagement() {
         setSyllabusModules([])
       }
 
-      // Sync resources
-      if (formData.resources) {
-        setResources(formData.resources)
+      // Sync resources (normalize name/title)
+      if (formData.resources && Array.isArray(formData.resources)) {
+        setResources(
+          formData.resources.map((r) => ({
+            title: r.title || r.name || '',
+            url: r.url || '',
+            type: r.type || '',
+          })),
+        )
       } else {
         setResources([])
       }
@@ -348,7 +417,7 @@ export default function CourseManagement() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showEditModal, showCreateModal])
+  }, [showEditModal, showCreateModal, editingCourse?.id])
 
   // Handle learning outcomes change - update both editor value and formData
   const handleLearningOutcomesChange = useCallback((value: string) => {
@@ -493,6 +562,7 @@ export default function CourseManagement() {
         learning_outcomes: formData.learning_outcomes.filter((outcome) => outcome.trim() !== ''),
         includes_certificate: formData.includes_certificate || false,
         certificate_template_id: formData.certificate_template_id || undefined,
+        image_url: formData.image_url || undefined,
         cover_image_url:
           formData.cover_image_url === null ? null : formData.cover_image_url || undefined,
         video_preview_url:
@@ -509,10 +579,7 @@ export default function CourseManagement() {
       }
       await createCourse(courseData)
       toast.success('Course created successfully')
-      setShowCreateModal(false)
-      setFormData(initialFormData)
-      setLearningOutcomesEditorValue('')
-      setPrerequisitesEditorValue('')
+      closeModal()
       await loadData()
     } catch (error) {
       toast.error(
@@ -522,30 +589,59 @@ export default function CourseManagement() {
       setSaving(false)
     }
   }
-  const handleEditCourse = (course: Course) => {
+  const populateEditForm = useCallback((course: Course) => {
     try {
       setEditingCourse(course)
 
-      // Handle prerequisites - convert array to string or use as is if already string
+      // Handle prerequisites - avoid double-wrapping HTML strings in <ul><li>
       let prerequisitesValue = ''
       if (course.prerequisites) {
         if (Array.isArray(course.prerequisites)) {
-          // Convert array to HTML list
-          prerequisitesValue =
-            course.prerequisites.length > 0
-              ? `<ul>${course.prerequisites.map((p) => `<li>${p}</li>`).join('')}</ul>`
-              : ''
+          const validPrereqs = course.prerequisites.filter(
+            (p): p is string => typeof p === 'string' && p.trim() !== '',
+          )
+          if (validPrereqs.length > 0) {
+            const hasHtml = validPrereqs.some((p) => /<[a-z][\s\S]*>/i.test(p))
+            prerequisitesValue = hasHtml
+              ? validPrereqs.join('')
+              : `<ul>${validPrereqs.map((p) => `<li>${p}</li>`).join('')}</ul>`
+          }
         } else if (typeof course.prerequisites === 'string') {
           prerequisitesValue = course.prerequisites
         }
       }
 
-      const formDataToSet = {
+      // Normalize syllabus (handle stringified JSON and classes fallback)
+      let parsedSyllabus = course.syllabus as
+        | (Syllabus & { modules?: Array<{ title: string; sessions: number }> })
+        | string
+        | null
+      if (typeof parsedSyllabus === 'string') {
+        try {
+          parsedSyllabus = JSON.parse(parsedSyllabus) as Syllabus & {
+            modules?: Array<{ title: string; sessions: number }>
+          }
+        } catch {
+          parsedSyllabus = null
+        }
+      }
+
+      const normalizedResources = Array.isArray(course.resources)
+        ? course.resources.map(
+            (r: { title?: string; name?: string; url?: string; type?: string }) => ({
+              title: r.title || r.name || '',
+              url: r.url || '',
+              type: r.type || '',
+            }),
+          )
+        : []
+
+      const formDataToSet: CourseFormData = {
         gurukul_id: course.gurukul_id,
         course_number: course.course_number,
         title: course.title,
-        slug: course.slug,
-        description: course.description,
+        slug: course.slug || '',
+        description: course.description || '',
         detailed_description: course.detailed_description || '',
         level: course.level,
         age_group_min: course.age_group_min,
@@ -563,24 +659,52 @@ export default function CourseManagement() {
         learning_outcomes: course.learning_outcomes || [],
         includes_certificate: course.includes_certificate || false,
         certificate_template_id: course.certificate_template_id || '',
+        image_url: course.image_url || '',
         cover_image_url: course.cover_image_url || '',
         video_preview_url: course.video_preview_url || '',
-        syllabus: course.syllabus,
-        resources: course.resources || [],
+        syllabus: parsedSyllabus || null,
+        resources: normalizedResources,
         is_active: course.is_active,
         featured: course.featured || false,
         tags: course.tags || [],
         meta_title: course.meta_title || '',
         meta_description: course.meta_description || '',
-        // Note: teacher_id removed - use course_assignments
+        part: (course as Course & { part?: string }).part || '',
       }
 
       setFormData(formDataToSet)
+      setLearningOutcomesEditorValue(outcomesToHtml(course.learning_outcomes || []))
+      setPrerequisitesEditorValue(prerequisitesValue)
 
+      if (parsedSyllabus && typeof parsedSyllabus !== 'string' && parsedSyllabus.modules) {
+        setSyllabusModules(parsedSyllabus.modules)
+      } else if (parsedSyllabus && typeof parsedSyllabus !== 'string' && parsedSyllabus.classes) {
+        setSyllabusModules(
+          parsedSyllabus.classes.map((cls) => ({
+            title: cls.number ? `Class ${cls.number}: ${cls.title}` : cls.title || '',
+            sessions: cls.duration ? 1 : 0,
+          })),
+        )
+      } else {
+        setSyllabusModules([])
+      }
+
+      setResources(normalizedResources)
+      setTags(Array.isArray(course.tags) ? [...course.tags] : [])
+      setViewingCourse(null)
+      setShowCreateModal(false)
       setShowEditModal(true)
     } catch (error) {
-      console.error('handleEditCourse - ERROR:', error)
+      console.error('populateEditForm - ERROR:', error)
     }
+  }, [])
+
+  const handleEditCourse = (course: Course) => {
+    if (isAdminCoursesRoute) {
+      navigate(`/admin/courses/${course.id}/edit`)
+      return
+    }
+    populateEditForm(course)
   }
   const handleUpdateCourse = async () => {
     if (!editingCourse) return
@@ -615,6 +739,7 @@ export default function CourseManagement() {
         learning_outcomes: formData.learning_outcomes.filter((outcome) => outcome.trim() !== ''),
         includes_certificate: formData.includes_certificate || false,
         certificate_template_id: formData.certificate_template_id || undefined,
+        image_url: formData.image_url || undefined,
         cover_image_url:
           formData.cover_image_url === null ? null : formData.cover_image_url || undefined,
         video_preview_url:
@@ -631,11 +756,7 @@ export default function CourseManagement() {
       }
       await updateCourse(editingCourse.id, updates)
       toast.success('Course updated successfully')
-      setShowEditModal(false)
-      setEditingCourse(null)
-      setFormData(initialFormData)
-      setLearningOutcomesEditorValue('')
-      setPrerequisitesEditorValue('')
+      closeModal()
       await loadData()
     } catch (error) {
       console.error('Failed to update course:', error)
@@ -646,9 +767,10 @@ export default function CourseManagement() {
       setSaving(false)
     }
   }
-  const closeModal = () => {
+  const resetModalState = useCallback(() => {
     setShowCreateModal(false)
     setShowEditModal(false)
+    setViewingCourse(null)
     setEditingCourse(null)
     setFormData(initialFormData)
     setLearningOutcomesEditorValue('')
@@ -656,7 +778,76 @@ export default function CourseManagement() {
     setSyllabusModules([])
     setResources([])
     setTags([])
+  }, [])
+
+  const closeModal = () => {
+    resetModalState()
+    if (isAdminCoursesRoute) {
+      navigate('/admin/courses')
+    }
   }
+
+  // Sync URL route (/admin/courses/new, /admin/courses/:courseId, /admin/courses/:courseId/edit) with modal state
+  useEffect(() => {
+    if (!isAdminCoursesRoute || loading) return
+
+    let cancelled = false
+    const isNewRoute =
+      location.pathname === '/admin/courses/new' || location.pathname === '/admin/courses/add'
+    const isEditRoute = Boolean(courseId && location.pathname.endsWith('/edit'))
+
+    if (isNewRoute) {
+      setViewingCourse(null)
+      setShowEditModal(false)
+      setEditingCourse(null)
+      setFormData(initialFormData)
+      setLearningOutcomesEditorValue('')
+      setPrerequisitesEditorValue('')
+      setSyllabusModules([])
+      setResources([])
+      setTags([])
+      setShowCreateModal(true)
+      return
+    }
+
+    if (courseId) {
+      const resolveAndOpen = async () => {
+        let targetCourse = courses.find((c) => c.id === courseId) || null
+        if (!targetCourse) {
+          targetCourse = await getCourse(courseId)
+        }
+        if (cancelled) return
+        if (!targetCourse) {
+          toast.error('Course not found')
+          navigate('/admin/courses', { replace: true })
+          return
+        }
+        if (isEditRoute) {
+          populateEditForm(targetCourse)
+        } else {
+          setShowCreateModal(false)
+          setShowEditModal(false)
+          setEditingCourse(null)
+          setViewingCourse(targetCourse)
+        }
+      }
+      resolveAndOpen()
+      return () => {
+        cancelled = true
+      }
+    }
+
+    resetModalState()
+  }, [
+    isAdminCoursesRoute,
+    loading,
+    location.pathname,
+    courseId,
+    courses,
+    navigate,
+    populateEditForm,
+    resetModalState,
+  ])
   if (loading) {
     return (
       <div className="flex items-center justify-center p-8">
@@ -700,7 +891,15 @@ export default function CourseManagement() {
           <option value="intermediate">Intermediate</option>
           <option value="advanced">Advanced</option>
         </select>
-        <Button onClick={() => setShowCreateModal(true)}>
+        <Button
+          onClick={() => {
+            if (isAdminCoursesRoute) {
+              navigate('/admin/courses/new')
+            } else {
+              setShowCreateModal(true)
+            }
+          }}
+        >
           <PlusIcon className="h-4 w-4 mr-2" />
           Add Course
         </Button>
@@ -783,10 +982,11 @@ export default function CourseManagement() {
               <div className="col-span-2 flex items-center justify-end gap-2">
                 <button
                   onClick={() => {
-                    console.log('Course data:', course)
-                    console.log('Syllabus:', course.syllabus)
-                    console.log('Syllabus type:', typeof course.syllabus)
-                    setViewingCourse(course)
+                    if (isAdminCoursesRoute) {
+                      navigate(`/admin/courses/${course.id}`)
+                    } else {
+                      setViewingCourse(course)
+                    }
                   }}
                   className="p-1 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded cursor-pointer"
                   title="View"
@@ -825,7 +1025,7 @@ export default function CourseManagement() {
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-white">Course Details</h2>
                 <button
-                  onClick={() => setViewingCourse(null)}
+                  onClick={closeModal}
                   className="p-1 text-white/80 hover:text-white rounded"
                 >
                   <XMarkIcon className="h-4 w-4" />
@@ -1631,6 +1831,37 @@ export default function CourseManagement() {
                       placeholder="10"
                     />
                   </div>
+                  <div className="md:col-span-2 flex flex-wrap items-center gap-4 pt-1">
+                    <label className="flex items-center text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={formData.is_active}
+                        onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
+                        className="mr-2"
+                      />
+                      Active
+                    </label>
+                    <label className="flex items-center text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={formData.featured || false}
+                        onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
+                        className="mr-2"
+                      />
+                      Featured
+                    </label>
+                    <label className="flex items-center text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={formData.includes_certificate || false}
+                        onChange={(e) =>
+                          setFormData({ ...formData, includes_certificate: e.target.checked })
+                        }
+                        className="mr-2"
+                      />
+                      Includes Certificate
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -1645,29 +1876,12 @@ export default function CourseManagement() {
                     Prerequisites (Optional)
                   </label>
                   <SafeReactQuill
+                    key="create-prereq"
                     value={prerequisitesEditorValue}
                     onChange={handlePrerequisitesChange}
                     placeholder="Enter course prerequisites - you can format text or create lists"
                     className="bg-white"
-                    modules={{
-                      toolbar: [
-                        [{ header: [1, 2, 3, 4, 5, 6, false] }],
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ list: 'ordered' }, { list: 'bullet' }],
-                        [{ indent: '-1' }, { indent: '+1' }],
-                        ['clean'],
-                      ],
-                    }}
-                    formats={[
-                      'header',
-                      'bold',
-                      'italic',
-                      'underline',
-                      'strike',
-                      'list',
-                      'bullet',
-                      'indent',
-                    ]}
+                    modules={QUILL_LIST_MODULES}
                   />
                 </div>
               </div>
@@ -1683,29 +1897,12 @@ export default function CourseManagement() {
                     Learning Outcomes
                   </label>
                   <SafeReactQuill
+                    key="create-outcomes"
                     value={learningOutcomesEditorValue}
                     onChange={handleLearningOutcomesChange}
                     placeholder="Enter each outcome on a new line or create a bulleted list"
                     className="bg-white"
-                    modules={{
-                      toolbar: [
-                        [{ header: [1, 2, 3, 4, 5, 6, false] }],
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ list: 'ordered' }, { list: 'bullet' }],
-                        [{ indent: '-1' }, { indent: '+1' }],
-                        ['clean'],
-                      ],
-                    }}
-                    formats={[
-                      'header',
-                      'bold',
-                      'italic',
-                      'underline',
-                      'strike',
-                      'list',
-                      'bullet',
-                      'indent',
-                    ]}
+                    modules={QUILL_LIST_MODULES}
                   />
                 </div>
               </div>
@@ -1945,6 +2142,22 @@ export default function CourseManagement() {
                   Media & SEO (Optional)
                 </h3>
                 <div className="space-y-3">
+                  <MediaSelectorButton
+                    label="Course Image (Optional)"
+                    accept={['image/*']}
+                    variant="field"
+                    value={formData.image_url || null}
+                    onSelect={(files) => {
+                      if (files.length > 0) {
+                        setFormData((prev) => ({ ...prev, image_url: files[0].file_url }))
+                      } else {
+                        setFormData((prev) => ({ ...prev, image_url: null }))
+                      }
+                    }}
+                    placeholder="Select course thumbnail image"
+                    showPreview
+                    size="sm"
+                  />
                   <CourseImageSelector
                     coverImageUrl={formData.cover_image_url}
                     videoPreviewUrl={formData.video_preview_url}
@@ -2172,8 +2385,11 @@ export default function CourseManagement() {
                       />
                     </div>
                     <SafeReactQuill
+                      key={`edit-desc-${editingCourse.id}`}
                       value={formData.description}
-                      onChange={(value: string) => setFormData({ ...formData, description: value })}
+                      onChange={(value: string) =>
+                        setFormData((prev) => ({ ...prev, description: value }))
+                      }
                       placeholder="Brief overview for course listings"
                       className="bg-white"
                     />
@@ -2207,9 +2423,10 @@ export default function CourseManagement() {
                       />
                     </div>
                     <SafeReactQuill
+                      key={`edit-detailed-desc-${editingCourse.id}`}
                       value={formData.detailed_description || ''}
                       onChange={(value: string) =>
-                        setFormData({ ...formData, detailed_description: value })
+                        setFormData((prev) => ({ ...prev, detailed_description: value }))
                       }
                       placeholder="Comprehensive course description with formatting"
                       className="bg-white"
@@ -2366,7 +2583,7 @@ export default function CourseManagement() {
                       placeholder="Optional"
                     />
                   </div>
-                  <div className="md:col-span-2 flex items-center space-x-4">
+                  <div className="md:col-span-2 flex flex-wrap items-center gap-4">
                     <label className="flex items-center">
                       <input
                         type="checkbox"
@@ -2385,6 +2602,17 @@ export default function CourseManagement() {
                       />
                       Featured
                     </label>
+                    <label className="flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={formData.includes_certificate || false}
+                        onChange={(e) =>
+                          setFormData({ ...formData, includes_certificate: e.target.checked })
+                        }
+                        className="mr-2"
+                      />
+                      Includes Certificate
+                    </label>
                   </div>
                 </div>
               </div>
@@ -2397,29 +2625,12 @@ export default function CourseManagement() {
                 </h3>
                 <div>
                   <SafeReactQuill
+                    key={`edit-prereq-${editingCourse.id}`}
                     value={prerequisitesEditorValue}
                     onChange={handlePrerequisitesChange}
                     placeholder="Enter course prerequisites - you can format text or create lists"
                     className="bg-white"
-                    modules={{
-                      toolbar: [
-                        [{ header: [1, 2, 3, 4, 5, 6, false] }],
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ list: 'ordered' }, { list: 'bullet' }],
-                        [{ indent: '-1' }, { indent: '+1' }],
-                        ['clean'],
-                      ],
-                    }}
-                    formats={[
-                      'header',
-                      'bold',
-                      'italic',
-                      'underline',
-                      'strike',
-                      'list',
-                      'bullet',
-                      'indent',
-                    ]}
+                    modules={QUILL_LIST_MODULES}
                   />
                 </div>
               </div>
@@ -2432,29 +2643,12 @@ export default function CourseManagement() {
                 </h3>
                 <div>
                   <SafeReactQuill
+                    key={`edit-outcomes-${editingCourse.id}`}
                     value={learningOutcomesEditorValue}
                     onChange={handleLearningOutcomesChange}
                     placeholder="Enter each outcome on a new line or create a bulleted list"
                     className="bg-white"
-                    modules={{
-                      toolbar: [
-                        [{ header: [1, 2, 3, 4, 5, 6, false] }],
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ list: 'ordered' }, { list: 'bullet' }],
-                        [{ indent: '-1' }, { indent: '+1' }],
-                        ['clean'],
-                      ],
-                    }}
-                    formats={[
-                      'header',
-                      'bold',
-                      'italic',
-                      'underline',
-                      'strike',
-                      'list',
-                      'bullet',
-                      'indent',
-                    ]}
+                    modules={QUILL_LIST_MODULES}
                   />
                 </div>
               </div>
@@ -2694,6 +2888,22 @@ export default function CourseManagement() {
                   Media & SEO (Optional)
                 </h3>
                 <div className="space-y-3">
+                  <MediaSelectorButton
+                    label="Course Image (Optional)"
+                    accept={['image/*']}
+                    variant="field"
+                    value={formData.image_url || null}
+                    onSelect={(files) => {
+                      if (files.length > 0) {
+                        setFormData((prev) => ({ ...prev, image_url: files[0].file_url }))
+                      } else {
+                        setFormData((prev) => ({ ...prev, image_url: null }))
+                      }
+                    }}
+                    placeholder="Select course thumbnail image"
+                    showPreview
+                    size="sm"
+                  />
                   <CourseImageSelector
                     coverImageUrl={formData.cover_image_url}
                     videoPreviewUrl={formData.video_preview_url}

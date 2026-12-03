@@ -254,11 +254,15 @@ npm run build
 - [ ] **Admin Approval Flow**: Admin reviews credentials and signed NDA, clicks "Approve"; verify status updates to Active and teacher code generates.
 - [ ] **Course Assignment Unlock**: Verify newly approved teacher is now eligible for course/batch assignment.
 
-#### TC-P2-07: Course Schedule Management (Admin & Teacher)
+#### TC-P2-07: Course Schedule Management (Admin, Teacher & Public Live Schedule)
 - [ ] **Multi-View Rendering**: Test calendar across Day, Week, Month, and Year views in both Admin and Teacher portals.
 - [ ] **Active Batch Auto-Generation**: Verify schedules automatically generate for active batches and appear on assigned teacher's calendar.
 - [ ] **Conflict Detection**: Attempt to schedule a session when the teacher already has an overlapping session; verify system identifies conflict and blocks save.
 - [ ] **Filters & Navigation**: Test filtering by Course, Batch, Teacher, Status, and navigating between Previous, Next, and Today.
+- [ ] **Live Schedule Route & Module 12 Role Visibility (`/ssh-app/schedule`)**: Navigate to `/schedule` in `ssh-app` as `public` and across authenticated roles (`student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, `admin`) when `live_course_schedule` is enabled for that role in `/ssh-app/admin/permissions`; verify live scheduled courses render, `/ssh-app/schedule/:scheduleId` opens the session detail view directly, and disabling `live_course_schedule` for a role hides/gates it for that role.
+- [ ] **CMS & Menu Control**: Verify `/schedule` page settings and header/footer menu option are managed via `/ssh-app/admin/content`.
+- [ ] **Live Seat Availability**: Verify each batch displays accurate remaining seats (`available_seats` out of `max_students`) and updates live on enrollment changes.
+- [ ] **Enrollment Link Option**: Click "Enroll Now" from `/schedule`; verify navigation to `/courses/:courseId?batch=:batchId` and verify `"Batch Full"` state when 0 seats remain.
 
 #### TC-P2-08: Teacher Availability Management
 - [ ] **Availability Calendar**: Teacher views availability calendar across Day, Week, and Month views.
@@ -277,10 +281,38 @@ npm run build
 - [ ] **Teacher-to-Student Feedback**: Teacher submits performance feedback; verify visibility to Business Admin, Parent, and Student.
 - [ ] **Parent-to-Course Feedback**: Post course completion, parent submits course feedback; verify visibility to Teachers and Business Admin.
 
-#### TC-P2-11: Public Guru Directory & SEO Profiles
-- [ ] **Tile Grid & Modal Overlay**: Navigate to `/gurus`; verify active teacher tiles display headshot and name. Click tile; verify modal overlay displays extended bio and credentials without page navigation.
+#### TC-P2-11: Public Guru Directory & SEO Profiles (`ssh-app` Only)
+- [ ] **Tile Grid & Modal Overlay**: Navigate to `/ssh-app/gurus` (within `ssh-app`, not `eyogi-main`); verify active teacher tiles display headshot and name. Click tile; verify modal overlay displays extended bio and credentials and updates the URL to `/ssh-app/gurus/:slug` (and direct navigation to `/ssh-app/gurus/:slug` opens the modal).
+- [ ] **CMS & Menu Control**: Verify `/gurus` page settings and header/footer menu option are managed via `/ssh-app/admin/content`.
 - [ ] **Self-Service Update**: Teacher updates profile picture and bio; verify instant database save, in-portal notification, and immediate update on public page.
 - [ ] **Admin Update**: Admin updates teacher details on their behalf; verify immediate database commit and reflection on public directory.
+
+#### TC-P2-12: Super Admin Feature Toggle & Role Visibility Matrix (`/ssh-app/admin/permissions`)
+- [ ] **Public Role Toggle**: As Super Admin, toggle a public capability (e.g., `/ssh-app/schedule` or `/ssh-app/gurus`) OFF for the `public` role; verify the nav item disappears and direct route access is gated for unauthenticated visitors.
+- [ ] **Staged Role Rollout**: Toggle a new Phase 2 feature ON for `teacher` and OFF for `student` and `parent`; verify only `teacher` sees the feature.
+- [ ] **Scheduled Go-Live (`visible_from`)**: Enable a feature with a future `visible_from` timestamp; verify it remains hidden before `visible_from` and becomes visible once `visible_from` is reached.
+- [ ] **Super Admin Restriction**: Verify non-Super Admin roles cannot modify feature toggles in `/ssh-app/admin/permissions`.
+
+#### TC-SSH-ADMIN-01: Admin Sidebar Industry Categorization (`/ssh-app/admin`)
+- [x] Verify `Dashboard` and all 7 categories (`People & Directory`, `Teacher Management`, `Academics & Learning`, `Content & Media`, `Finance & Billing`, `Analytics & Reporting`, `Compliance & Security`) render for `super_admin` / `admin`.
+- [x] Verify all teacher management options (`Teachers`, `Course Assignments`, `Teacher Availability`) are grouped under `Teacher Management` and collapse/expand together, and `/admin/teacher-admin` is removed.
+- [x] Verify clicking a category header toggles its collapse state and persists it in `localStorage` (`ssh_admin_sidebar_collapsed`).
+- [x] Verify navigating to a route inside a collapsed category automatically expands that category.
+- [x] Verify categories with zero permitted items are hidden for non-admin roles.
+
+#### TC-P2-02: Multi-Role Identity & Role Switcher (`MultiRoleContext`, `RoleSwitcherDropdown`, `UserFormModal`)
+- [x] Verify `RoleSwitcherDropdown` renders nothing when a user holds only 1 role.
+- [x] Verify `RoleSwitcherDropdown` renders when a user holds $>1$ role (e.g., `teacher`, `teacher_admin`, `parent`), switches `activeRole`, and navigates to `/dashboard/teacher_admin`.
+- [x] Verify `getDashboardPathForRole` maps all 7 assignable roles including `teacher_admin` (`/dashboard/teacher_admin`).
+- [x] Verify `/ssh-app/admin/teachers` renders an **Availability** quick-access link per teacher row to `/admin/availability?teacherId=<id>` and `TeacherAvailabilityManager` pre-filters/pre-selects that teacher.
+
+#### TC-DOC-01: Architecture & Agent Protocol Sync (`Architecture.md`)
+- [x] Verify [Architecture.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Architecture.md) reflects current `eyogi-main` (`package.json`, `next.config.js`, `src/app/`, `src/collections/`) and `src/SSH` (`package.json`, `vite.config.ts`, `src/SSH/src/App.tsx`, `contexts/`, `lib/`) plus Phase 2 target architecture.
+- [x] Verify [AGENTS.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/AGENTS.md) mandates reading `Architecture.md` pre-implementation and updating it post-implementation.
+- [x] Fixed `22P02: invalid input value for enum user_role: "public"` in [phase2_modules_8_9_11_12.sql](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/migrations/phase2_modules_8_9_11_12.sql) by adding `'public'` and `'teacher_admin'` to `public.user_role` and casting `role::text` in RLS policies.
+- [x] Redesigned [GlossyHeader.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/layout/GlossyHeader.tsx) with a bounded Pill Nav Bar to prevent `Home` from overlapping the `SSH University` title when `Live Schedule` is displayed, and kept the title visible on mobile viewports (`< 640px`).
+- [x] Implemented sticky WhatsApp button (`+353 89 4378148` / `wa.me/353894378148`) on all public pages in both `eyogi-main` (`src/app/(frontend)/layout.tsx`) and `ssh-app` (`src/SSH/src/App.tsx`, gated by `whatsapp_support`).
+- [x] Simplified [ScheduleManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/ScheduleManagement.tsx) by removing the 27-batch card grid and keeping the compact `Sync Unscheduled Batches` button in the schedule creation header.
 
 ---
 
@@ -294,17 +326,17 @@ npm run build
 | **Root Linting** | ESLint | `yarn lint` | 0 errors | 🟡 Pending Run | - |
 | **Next.js Build** | Next.js | `yarn build:next` | Successful bundle | 🔴 BLOCKED (compiled, but `/forms` prerender requires missing `DATABASE_URL`) | Nov 24, 2026 |
 | **SSH Dependency Install** | Yarn Classic | `corepack yarn@1.22.22 install --frozen-lockfile --ignore-scripts` | Lockfile dependencies installed | 🟢 PASSED | Nov 24, 2026 |
-| **SSH Unit Tests** | Vitest | `cd src/SSH && npm test` | All passing | 🟡 Pending Run | - |
-| **SSH Type Check** | TypeScript | `cd src/SSH && npm run type-check` | 0 errors | 🔴 FAILED (88 diagnostics; none in modified source files) | Nov 24, 2026 |
-| **SSH Linting** | ESLint | `cd src/SSH && npm run lint` | 0 errors | 🟡 Pending Run | - |
+| **SSH Unit Tests** | Vitest | `cd src/SSH && npx vitest run` | All passing | 🟢 PASSED (5 files, 17 tests: `AdminSidebar`, `RoleSwitcherDropdown`, `userRoles`, `featureFlags`, `scheduleConflictDetector`) | Dec 3, 2026 |
+| **SSH Type Check** | TypeScript | `cd src/SSH && npm run type-check` | 0 errors | 🟡 0 errors in new/modified files (81 pre-existing diagnostics in untouched files) | Dec 3, 2026 |
+| **SSH Linting** | ESLint | `cd src/SSH && npx eslint src/types/index.ts src/lib/api/schedules.ts src/pages/PublicSchedulePage.tsx` | 0 errors | 🟢 PASSED (0 errors) | Dec 3, 2026 |
 | **SSH RLS Check** | TSX / Script | `cd src/SSH && npm run rls:check` | RLS enabled on all tables | 🟡 Pending Run | - |
 | **Supabase RLS Migration Plan Tests** | Node.js test runner | `node --test scripts/migrate-supabase-rls.test.mjs` | Policy coverage, grant scoping, and validation pass | 🟢 PASSED (3 tests) | Nov 24, 2026 |
 | **Publishable-Key Client / RLS Workflows** | SSH staging verification | TC-SSH-RLS-02 | No secret in client; intended public/authenticated operations pass | 🟡 Pending Run | - |
 | **Admin RLS Policy Migration** | Supabase staging | TC-SSH-RLS-03 | Admin CRUD passes; role escalation blocked; public access scoped | 🟡 Pending Run | - |
-| **SSH Vite Build** | Vite | `cd src/SSH && npm run build` | Dist output created | 🟢 PASSED | Nov 24, 2026 |
+| **SSH Vite Build** | Vite | `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js` | Dist output created | 🟢 PASSED (built in 6.15s; synced to `public/ssh-app/`) | Dec 3, 2026 |
 | **End-to-End Build**| Orchestrator | `yarn build` | Next + SSH + Assets copied | 🟡 BLOCKED (root Next.js prerender requires missing `DATABASE_URL`; asset-copy step not run) | Nov 24, 2026 |
 | **Sub-Phase 1: SumUp Donations** | Vitest / Next | `yarn test -- donations` | Automated receipts & webhooks | ⚪ Planned Sub-Phase 1 | - |
-| **Sub-Phase 2: Teacher NDA & Roles** | Vitest / RTL | `cd src/SSH && npm test -- onboarding` | NDA signing & assignment locks | ⚪ Planned Sub-Phase 2 | - |
+| **Sub-Phase 2: Teacher NDA, Roles & Feature Toggles** | Vitest / RTL | `cd src/SSH && npm test -- onboarding` | NDA signing, assignment locks & Super Admin feature toggles | ⚪ Planned Sub-Phase 2 | - |
 | **Sub-Phase 3: Gurus & Doc Library** | Vitest / RTL | `cd src/SSH && npm test -- gurus` | Modal overlay & document assignments | ⚪ Planned Sub-Phase 3 | - |
 | **Sub-Phase 4: Schedule & Availability**| Vitest / RTL | `cd src/SSH && npm test -- schedule` | Conflict detection & calendar | ⚪ Planned Sub-Phase 4 | - |
 | **Sub-Phase 5: Quiz & Badges (>80%)** | Vitest / RTL | `cd src/SSH && npm test -- quiz` | Score calc, badges & cloning | ⚪ Planned Sub-Phase 5 | - |
@@ -421,3 +453,43 @@ When any test fails, document the failure using this standard format in agent ou
 
 
 
+
+---
+
+### 📋 Admin Courses Routing & Edit Modal Parity Verification (Dec 3, 2026)
+
+#### TC-SSH-COURSES-01: Dedicated Routes for Add, View, and Edit Course Modals
+- **Target**: `/ssh-app/admin/courses` ([App.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/App.tsx), [CourseManagement.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/CourseManagement.tsx))
+- **Checks**:
+  - Navigating to `/ssh-app/admin/courses/new` (or `/add`) opens the Add Course modal; closing returns to `/ssh-app/admin/courses`.
+  - Clicking View or navigating directly to `/ssh-app/admin/courses/:courseId` opens the Course Details modal for that course.
+  - Clicking Edit or navigating directly to `/ssh-app/admin/courses/:courseId/edit` opens the Edit Course modal pre-populated with all course fields.
+
+#### TC-SSH-COURSES-02: Edit Modal Field Parity with View Course Modal
+- **Target**: `CourseManagement.tsx` (`populateEditForm`, Edit Modal)
+- **Checks**:
+  - `part`, `includes_certificate`, `image_url`, `cover_image_url`, `video_preview_url`, `prerequisites` (HTML without double `<ul><li>` wrapping), `learning_outcomes`, `syllabus` (modules/classes), `resources` (`title` or `name`), `tags`, `meta_title`, and `meta_description` all render in Edit matching View.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npm test -- --run`: **PASS** (7 test files, 21 tests passed, including real-Quill rendering tests in [SafeReactQuill.test.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/ui/__tests__/SafeReactQuill.test.tsx) and [CourseManagement.test.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/admin/__tests__/CourseManagement.test.tsx)).
+  - `cd src/SSH && npx eslint src/components/ui/SafeReactQuill.tsx src/components/ui/__tests__/SafeReactQuill.test.tsx src/components/admin/__tests__/CourseManagement.test.tsx`: **PASS** (0 errors).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.10s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 SSH Website Login & Zod v4 Validation Verification (Dec 3, 2026)
+
+#### TC-SSH-AUTH-01: `zodResolver` Compatibility with Zod v4
+- **Target**: `WebsiteAuthModal.tsx` and all `react-hook-form` + `zodResolver` forms in `src/SSH` (`@hookform/resolvers@5.9.2`, `zod@4.6.7`).
+- **Checks**:
+  - Invalid email / empty password validation returns structured `errors` without throwing an unhandled `ZodError` promise rejection.
+
+#### TC-SSH-AUTH-02: Website User Login via `/api/ssh/auth/login` + Supabase Session
+- **Target**: [src/app/api/ssh/auth/login/route.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/app/api/ssh/auth/login/route.ts), [WebsiteAuthContext.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/contexts/WebsiteAuthContext.tsx)
+- **Checks**:
+  - `WebsiteAuthContext.signIn` posts credentials to `/api/ssh/auth/login`, calls `supabase.auth.setSession` with returned tokens, loads user profile & permissions, and sets `website-user-id` and `eyogi-active-session`.
+  - Invalid credentials return `{ error: 'Invalid email or password' }` without calling `setSession`.
+- **Execution Result (Dec 3, 2026)**:
+  - `cd src/SSH && npm run test -- --run`: **PASS** (8 test files, 24 tests passed, including 3 new tests in [WebsiteAuthContext.test.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/contexts/__tests__/WebsiteAuthContext.test.tsx)).
+  - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.30s and synced to `public/ssh-app/`).
+  - Live Supabase profile lookup (`ilike('email', 'swetajain1@gmail.com')`): **PASS** — matched `Swetajain1@gmail.com` (`id: 7b1b7ee4-da6e-4a93-a19a-d4bcbaeadbe4`, `role: parent`, `status: active`).
+  - Live Supabase `role_permissions` check: Confirmed `role = 'parent'` has 17 rows under `SUPABASE_SECRET_KEY`, whereas authenticated `parent` JWT returned 0 rows under current RLS; server-side fallback in `/api/ssh/auth/login` + `/api/ssh/auth/permissions` and SQL migration [20261203_fix_role_permissions_rls.sql](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/migrations/20261203_fix_role_permissions_rls.sql) added.

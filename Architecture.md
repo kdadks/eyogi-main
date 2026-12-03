@@ -1,0 +1,171 @@
+# 🏛️ System Architecture Reference (`Architecture.md`)
+> **Project**: eYogi Platform (`eyogi-main`) & SSH Gurukul University Ecosystem (`src/SSH`)  
+> **Last Updated**: December 3, 2026  
+> **Purpose**: Authoritative technical architecture reference for AI agents and engineers.
+
+---
+
+## 🚨 Mandatory Agent Lifecycle Rule
+
+> [!IMPORTANT]
+> 1. **Before Implementation**: Every agent **must read** `Architecture.md`, [memory.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/memory.md), and [Test.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Test.md) before designing or writing code.
+> 2. **After Implementation**: Whenever new features, routes, database tables/migrations, CMS modules, or architectural changes are implemented, the agent **must immediately update `Architecture.md`** (alongside `memory.md` and `Test.md`) so this document always remains current.
+
+---
+
+## 1. Dual-Project Repository Topology
+
+This repository houses **two distinct web applications** with separate React versions, bundlers, package managers, and backends, unified at deployment under a single domain:
+
+```text
+eyogi-main/
+├── src/                                  # PROJECT 1: eyogi (Next.js 15 + React 19 + PayloadCMS)
+│   ├── app/
+│   │   ├── (frontend)/                   # Public Next.js App Router pages
+│   │   ├── (payload)/                    # PayloadCMS Admin (/admin) & API
+│   │   ├── api/                          # Next.js API Route Handlers
+│   │   └── not-found.tsx                 # Root 404 boundary for segregated route groups
+│   ├── collections/                      # PayloadCMS PostgreSQL collections
+│   ├── globals/                          # PayloadCMS globals (HeaderMenu, FooterMenu)
+│   ├── blocks/                           # Lexical/CMS layout builder blocks
+│   ├── components/                       # React 19 UI components & SSHAppWrapper
+│   ├── lib/                              # Email (MS Graph / Nodemailer), UploadThing, utils
+│   ├── utilities/                        # ensureSchema.ts, SEO, helpers
+│   └── SSH/                              # PROJECT 2: ssh (Vite 7 + React 18 + Supabase LMS)
+│       ├── src/
+│       │   ├── App.tsx                   # React Router v7 routes (base: /ssh-app/)
+│       │   ├── pages/                    # Public, Auth, Dashboard & API pages
+│       │   ├── components/               # Admin, Student, Teacher, Parent, Common UI
+│       │   ├── contexts/                 # Auth, WebsiteAuth, Permission, Refresh
+│       │   ├── hooks/                    # Custom hooks (usePermissions, etc.)
+│       │   ├── lib/                      # Supabase client, API modules, encryption, PDF
+│       │   ├── types/                    # TypeScript interfaces
+│       │   └── utils/                    # Sanitizers & helpers
+│       ├── migrations/                   # Supabase SQL migrations & RLS policies
+│       ├── scripts/                      # Maintenance CLIs (backfill, storage cleanup)
+│       ├── server.mjs                    # Local Express 5 server (UploadThing dev)
+│       ├── vite.config.ts                # Vite build config (base: '/ssh-app/')
+│       └── package.json                  # Independent React 18 dependencies
+├── public/
+│   └── ssh-app/                          # GENERATED OUTPUT ONLY (copied from src/SSH/dist)
+├── scripts/
+│   └── migrate-supabase-rls.mjs          # Dry-run-first Supabase Postgres 17 RLS migrator
+├── copy-ssh-files.js                     # Copies src/SSH/dist -> public/ssh-app/
+├── next.config.js                        # Next.js config + /ssh-app/* rewrites
+└── package.json                          # Root scripts & Yarn resolutions
+```
+
+### Technology Comparison Matrix
+
+| Dimension | Project 1: `eyogi` (Root) | Project 2: `ssh` (`src/SSH/`) |
+| :--- | :--- | :--- |
+| **Framework** | Next.js `15.5.28` (App Router, Turbopack dev) | Vite `7.3.7` + React Router `7.18.4` |
+| **React Version** | **React `19.0.0`** | **React `18.3.1`** (isolated from root) |
+| **Package Manager** | **Yarn** (`yarn` at root; Yarn resolutions) | **npm** (`npm` inside `src/SSH/`) |
+| **Primary Backend** | Neon PostgreSQL + PayloadCMS `3.92.0` | Supabase (PostgreSQL, Auth, RLS, Storage, Realtime) |
+| **Media / Storage** | UploadThing (`@payloadcms/storage-uploadthing`) | Supabase Storage + UploadThing (`server.mjs`) |
+| **Styling / UI** | Tailwind CSS `3.4.3`, Radix UI, Framer Motion | Tailwind CSS `4.1.12`, Headless UI `2.1.9`, Lucide |
+| **Testing** | TypeScript (`tsc --noEmit`), ESLint | Vitest `4.1.11`, React Testing Library, `tsc`, ESLint |
+| **Mount Path** | Root `/` | Sub-path `/ssh-app/` via Next.js rewrites |
+
+> [!CAUTION]
+> **Critical Architectural Guardrails**:
+> - **Never install React 19 in `src/SSH`**, and **never run a blind `npm install` at root** (use `yarn` at root).
+> - **Never edit `public/ssh-app/` directly** — it is overwritten on every `yarn build:ssh` via `node copy-ssh-files.js`. Always edit inside `src/SSH/`.
+
+---
+
+## 2. Build, Bundling & Routing Integration Pipeline
+
+### 2.1 Root Build Orchestration (`package.json`)
+1. `yarn build` runs:
+   - `next build` (with `NODE_OPTIONS='--no-deprecation --max-old-space-size=8192'`).
+   - `yarn build:ssh`, which runs `cd src/SSH && npm install --include=dev && npx vite build && cd ../.. && node copy-ssh-files.js`.
+2. `yarn build:next` builds only the root Next.js app.
+3. `cd src/SSH && npm run build` builds only the SSH Vite SPA into `src/SSH/dist/`.
+
+### 2.2 Next.js Rewrites & Static Serving (`next.config.js`)
+Requests to `/ssh-app` and `/ssh-app/*` (excluding static assets and files with extensions) are rewritten by Next.js to `/ssh-app/index.html`, enabling client-side routing inside the SSH React Router SPA while serving assets from `/ssh-app/assets/`.
+
+### 2.3 Vite Chunking Strategy (`src/SSH/vite.config.ts`)
+- Uses `esbuild` minification (`minify: !isDev ? 'esbuild' : false`).
+- `manualChunks` strictly isolates heavy standalone libraries (`pdfjs-dist`, `jspdf`, `html2canvas`, `quill`/`quill-delta`, `@supabase`) so Rollup never creates circular dependency cycles with React or UI primitives (`@headlessui/react`, `lucide-react`), while pages and admin modules code-split via `React.lazy()`.
+
+---
+
+## 3. Project 1 Architecture: `eyogi` (Root Next.js + PayloadCMS)
+
+### 3.1 App Router Layout & Routes (`src/app/`)
+- **`(frontend)/`**: Public pages including `/` (`page.tsx`), `/about`, `/contact`, `/donation`, `/faq` & `/faq/[slug]`, `/forms`, `/hinduism`, `/membership`, `/privacy-policy`, `/search`, `/author`, and dynamic `[slug]`.
+- **`(payload)/`**: PayloadCMS admin interface at `/admin` and Payload REST/GraphQL endpoints.
+- **`api/`**: Server endpoints including `/api/auth`, `/api/admin`, `/api/enrollments`, `/api/certificate-issued`, `/api/send`, `/api/test-email`, `/api/uploadthing`, `/api/cleanup`, and `/api/migrate-schema`.
+- **`src/app/not-found.tsx`**: Root-level 404 page required by Next.js 15 when `(frontend)` and `(payload)` use segregated root layouts.
+
+### 3.2 PayloadCMS Collections, Globals & Schema Self-Healing
+- **Collections (`src/collections/`)**: `Pages`, `Posts`, `Media`, `Categories`, `Users`, `aboutUs`, `donation`, `faq` (`categoriesFaq`, `index`), `forms`, `membership`, `PrivacyPolicy`, `Menu`.
+- **Globals (`src/globals/`)**: `HeaderMenu.ts`, `FooterMenu.ts`.
+- **Schema Self-Healing (`src/utilities/ensureSchema.ts`)**: `payload.config.ts` calls `ensureMediaSchema(payload)` in `onInit` to ensure `media._objectkey` and `thumbnail_url` / `thumbnail_u_r_l` column parity in Neon PostgreSQL (`push: false`).
+- **Local SSL Guard (`src/payload.config.ts`)**: Disables PostgreSQL SSL when `DATABASE_URI` targets `localhost` or `127.0.0.1`.
+- **Email Services (`src/lib/email/`)**: `graphEmailService.ts` (Microsoft Graph API via `@azure/identity`) and `emailService.ts` (Nodemailer).
+
+---
+
+## 4. Project 2 Architecture: `ssh` (`src/SSH` — Gurukul University LMS)
+
+### 4.1 Client-Side Routing (`src/SSH/src/App.tsx`)
+All routes are mounted under Vite `base: '/ssh-app/'`:
+- **Public Routes**: `/`, `/about`, `/contact`, `/courses`, `/courses/:id`, `/schedule`, `/schedule/:scheduleId`, `/gurukuls`, `/gurukuls/:slug`, `/quiz-answer`, `/legal/:slug`, `/certificates/:certificateNumber`, `/auth/*`, `/reset-password`.
+- **Role Dashboards**: `/dashboard`, `/dashboard/student`, `/dashboard/teacher`, `/dashboard/teacher/students`, `/dashboard/teacher/schedule`, `/dashboard/teacher/availability`, `/dashboard/teacher_admin`, `/dashboard/teacher_admin/:module`, `/dashboard/parent`, `/dashboard/business_admin`.
+- **Admin Portal (`/admin/*`)**: `/admin/login`, `/admin/dashboard`, `/admin/users`, `/admin/permissions`, `/admin/courses`, `/admin/courses/new`, `/admin/courses/add`, `/admin/courses/:courseId`, `/admin/courses/:courseId/edit`, `/admin/course-assignments`, `/admin/enrollments`, `/admin/gurukuls`, `/admin/certificates`, `/admin/content`, `/admin/content/:tab`, `/admin/media`, `/admin/analytics`, `/admin/batches`, `/admin/schedule`, `/admin/schedule/:scheduleId`, `/admin/availability`, `/admin/students`, `/admin/teachers`, `/admin/teachers/:teacherId`, `/admin/compliance`, `/admin/invoice`, `/admin/payment`, `/admin/gdpr`, `/admin/audit-trail`, `/admin/reports`, `/admin/parent-student-binding`.
+
+### 4.2 Contexts & State Management (`src/SSH/src/contexts/`)
+- **`AuthContext.tsx` & `WebsiteAuthContext.tsx`**: Supabase Auth session and user profile resolution.
+- **`MultiRoleContext.tsx`**: Concurrent multi-role state (`user_roles`), `activeRole` switching, and `localStorage` persistence (`ssh_active_role_<userId>`).
+- **`PermissionContext.tsx` & `usePermissions.ts`**: Evaluates active-role permissions and menu visibility from `permissions` and `role_permissions` tables.
+- **`RefreshContext.tsx`**: Cross-component data refresh triggers.
+- **TanStack React Query & Zustand**: Server-state caching and local UI state.
+
+### 4.3 Custom CMS & Permission Control Centers
+- **Custom CMS (`/ssh-app/admin/content` — `ContentManagement.tsx`)**: Manages `pages`, built-in public routes (`Public App Pages` registry including `/ssh-app/schedule`), `HomePageCMSEditor`, `AboutPageCMSEditor`, `ContactPageCMSEditor`, `PageCMSEditor` (`schedule-cms`), `HeaderMenuManagement`, `FooterMenuManagement`, `SocialMediaManagement`, backed by Supabase (`pages`, `page_settings`, `dynamic_menus`, `media`).
+- **Admin Sidebar (`AdminSidebar.tsx`)**: Organizes 21 admin items into 7 collapsible categories (`People & Directory`, `Teacher Management`, `Academics & Learning`, `Content & Media`, `Finance & Billing`, `Analytics & Reporting`, `Compliance & Security`) persisted in `localStorage` (`ssh_admin_sidebar_collapsed`), dynamically filtered by role permissions.
+- **Permissions Matrix (`/ssh-app/admin/permissions` — `AdminPermissionManagement.tsx`)**: Manages role permissions and `menu_visible` toggles via `permissions` and `role_permissions` tables.
+
+### 4.4 Supabase Client, RLS & Field Encryption
+- **Publishable-Key Browser Client**: `src/SSH/src/lib/supabase.ts` uses `VITE_SUPABASE_PUBLISHABLE_KEY` (no secret/service-role key in browser bundles; `supabaseAdmin` is an alias to the authenticated client).
+- **Row-Level Security (`src/SSH/migrations/20261124_publishable_secret_rls.sql` & `scripts/migrate-supabase-rls.mjs`)**: Enforces `authenticated` ownership/admin predicates across 44 public tables, scoped `anon` read allowlists, and blocks non-admin role escalation.
+- **Server-Only Secret Key**: Maintenance CLIs (`src/SSH/scripts/backfill-student-ids.mjs`, `storage-cleanup-cli.ts`) read `SUPABASE_SECRET_KEY` from server environment only.
+- **Field-Level Encryption (`src/SSH/src/lib/encryption.ts`)**: Encrypts/decrypts sensitive student, child, and parent fields (DOB, address, phone) via `crypto-js` (`VITE_ENCRYPTION_KEY`).
+- **PDF & Certificates (`src/SSH/src/lib/pdf/`)**: Generates certificates and documents via `jspdf`, `html2canvas`, `@react-pdf/renderer`, and renders PDFs via `pdfjs-dist`.
+
+---
+
+## 5. Approved Phase 2 Target Architecture (Planned Evolution)
+
+The following architectural evolution is approved and specified across [Phase 2 PRD.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Phase%202%20PRD.md), [Phase 2 Design.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Phase%202%20Design.md), and [Phase 2 Implementation Plan.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Phase%202%20Implementation%20Plan.md):
+
+1. **Unified Supabase Consolidation**: Decommission Neon PostgreSQL and PayloadCMS; serve `eyogi-main` public pages directly from Supabase via Next.js server components + ISR, while managing all CMS content in `/ssh-app/admin/content`.
+2. **Public Portal & SumUp/Stripe Donations**: Replace `/contact` with `WhatsAppStickyButton.tsx`; add automated SumUp/Stripe donation checkout, webhook verification, PDF tax receipts, and `DonationsLedger.tsx`.
+3. **Multi-Role Engine & Super Admin Feature Toggles (`/ssh-app/admin/permissions`)**: Add `MultiRoleContext.tsx` (`user_roles`), Teacher Onboarding with mandatory electronic NDA (`document_signatures`, `trg_validate_teacher_assignment`), and extend `/ssh-app/admin/permissions` with `is_enabled`, `menu_visible`, `visible_from`, and `<FeatureGate>` across all roles including **`public`** and **`teacher_admin`**.
+4. **Sub-Phase 3 (`ssh-app` Only, NOT `eyogi-main`)**: Public Guru Directory (`/ssh-app/gurus`, `/ssh-app/gurus/:slug`, `/ssh-app/teachers`) with `JSON-LD Person` schema and Enterprise Document Library (`document_library`, `document_assignments`).
+5. **Sub-Phase 4 (Schedule, Public/Role-Gated Live Dashboard & Availability)**: `MasterCalendarView.tsx`, `TeacherAvailabilityCalendar.tsx`, conflict detection (`check_schedule_conflict`), and **Live Course Schedule Dashboard** (`PublicSchedulePage.tsx` at `/ssh-app/schedule` & `/ssh-app/schedule/:scheduleId`) gated by Module 12 (`live_course_schedule`) for `public` and all authenticated roles, showing live `available_seats` (`public_course_schedule_view`) and direct enrollment links (`/courses/:courseId?batch=:batchId`).
+6. **Sub-Phases 5 & 6**: Quiz Management with active-batch lock & auto-badges (`>80%`), Course Materials with Canvas DRM viewer, Bidirectional Feedback (`student_course_feedback`, `parent_course_feedback`), 11-module Teacher Admin Suite, and full `InvoiceManagement.tsx` / `PaymentManagement.tsx`.
+7. **Dedicated Route & CMS Control Standard**: Every page, CMS tab, and modal exposes its own route in `src/SSH/src/App.tsx`, and all new pages and menu options are controlled via `/ssh-app/admin/content`.
+
+---
+
+## 6. Architecture Change Log
+
+| Date | Summary of Architectural Update | Author / Agent |
+| :--- | :--- | :--- |
+| **Dec 3, 2026** | Initial `Architecture.md` created by scanning `eyogi-main`, `src/SSH`, `memory.md`, and Phase 2 specifications. | Antigravity |
+| **Dec 3, 2026** | Added full Teacher Availability CRUD for `super_admin`, `teacher_admin`, `business_admin`, `admin` (`TeacherAvailabilityManager.tsx`, `updateTeacherAvailability`, `AdminProtectedRoute.tsx`), and integrated `active` & `in_progress` batches from `/admin/batches` into `ScheduleManagement.tsx` and `public_course_schedule_view`. | Antigravity |
+| **Dec 3, 2026** | Implemented `WhatsAppStickyButton.tsx` (`+353 89 4378148` / `wa.me/353894378148`) across all public pages in both `eyogi-main` (`src/app/(frontend)/layout.tsx`) and `ssh-app` (`src/SSH/src/App.tsx` gated by Module 12 `whatsapp_support`). | Antigravity |
+| **Dec 3, 2026** | Implemented Phase 2 Modules 8, 9, 11, and 12 in `src/SSH`: `phase2_modules_8_9_11_12.sql`, `featureFlags.ts`, `FeatureGate.tsx`, extended `PermissionContext.tsx` & `AdminPermissionManagement.tsx` (`public` + `teacher_admin` + `visible_from`), `scheduleConflictDetector.ts`, `schedules.ts`, `MasterCalendarView.tsx`, `PublicSchedulePage.tsx` (`/schedule`), `ScheduleManagement.tsx`, `TeacherAvailabilityCalendar.tsx`, `TeacherAvailabilityManager.tsx`, `TeacherAdminDashboard.tsx` (11 modules), URL-synced `/admin/content/:tab`, and Pill Nav Bar redesign in `GlossyHeader.tsx`. | Antigravity |
+| **Dec 3, 2026** | Reorganized `AdminSidebar.tsx` (`/ssh-app/admin`) to add a dedicated `Teacher Management` category and consolidated `Teachers`, `Course Assignments`, `Teacher Availability`, and `Teacher Admin Suite` under it; synced rebuilt SSH bundle to `public/ssh-app/`. | Antigravity |
+| **Dec 3, 2026** | Removed redundant `/admin/teacher-admin` routes & sidebar link (keeping `TeacherAdminDashboard` exclusively at `/dashboard/teacher_admin/:module`), and implemented Section 2.2 Multi-Role Identity Architecture (`phase2_02_user_roles.sql`, `userRoles.ts`, `MultiRoleContext.tsx`, `RoleSwitcherDropdown.tsx` in `GlossyHeader.tsx` & `AdminSidebar.tsx`, active-role evaluation in `PermissionContext.tsx`, `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, `DashboardPage.tsx`, and multi-role assignment in `UserFormModal.tsx` & `AdminUserManagementNew.tsx`). | Antigravity |
+| **Dec 3, 2026** | Added per-teacher **Availability** quick-access link (`/admin/availability?teacherId=<id>`) in `TeacherManagement.tsx` and query-parameter preselection in `TeacherAvailabilityManager.tsx`; synced rebuilt bundle to `public/ssh-app/`. | Antigravity |
+| **Dec 3, 2026** | Surfaced built-in public pages (including `/ssh-app/schedule`) and `Schedule Page Editor` (`schedule-cms`) in `/ssh-app/admin/content` (`ContentManagement.tsx`, `PageCMSEditor.tsx`, `pageSettings.ts`), wired `getPageSettings('schedule')` into `PublicSchedulePage.tsx`, added public-page quick-fill selectors in `HeaderMenuManagement.tsx` & `FooterMenuManagement.tsx`, and synced rebuilt SSH bundle to `public/ssh-app/`. | Antigravity |
+| **Dec 3, 2026** | Fixed `/ssh-app/admin/batches` `active` status filter to include `in_progress` (`BatchManagement.tsx`, `batches.ts`), restricted `/ssh-app/schedule` to active/in-progress batches only (`phase2_modules_8_9_11_12.sql`, `schedules.ts`), decrypted Guru names (`decryptField`/`decryptProfileFields`) and mapped `remote` -> `Online` (`PublicSchedulePage.tsx`), and added **What You'll Learn** snippet, direct `/courses/:id` link, and **Cards / Calendar** (`MasterCalendarView`) toggle to `PublicSchedulePage.tsx`. | Antigravity |
+| **Dec 3, 2026** | Set **Calendar** as the default view on `/ssh-app/schedule`, and grouped **Cards** view by `batch_id` (1 card per active batch displaying scheduled class count and batch end date via `batch_end_date`), keeping Calendar view showing all individual sessions (`PublicSchedulePage.tsx`, `schedules.ts`, `types/index.ts`). | Antigravity |
+| **Dec 3, 2026** | Added dedicated `/ssh-app/admin/courses` modal routes (`/admin/courses/new`, `/admin/courses/add`, `/admin/courses/:courseId`, `/admin/courses/:courseId/edit`) in `App.tsx` and `CourseManagement.tsx`, fixed Edit modal data parity with View (`part`, `includes_certificate`, `image_url`, HTML `prerequisites` unwrapping, `resources` `name`/`title` normalization, stringified `syllabus` handling, and `outcomesToHtml` HTML/string handling without restrictive `formats` whitelist), removed invalid `'bullet'` format, and fixed `SafeReactQuill.tsx` (`defaultValue` + Quill 2.0.2 `clipboard.convert({ html })` sync + `source !== 'user'` guard) so `ReactQuill.shouldComponentUpdate` never wipes editors back to `<p><br></p>` on re-renders; synced rebuilt bundle to `public/ssh-app/`. | Antigravity |
+| **Dec 3, 2026** | Added server-side SSH website login bridge (`src/app/api/ssh/auth/login/route.ts` and `src/app/api/ssh/auth/permissions/route.ts`) using `SUPABASE_SECRET_KEY` (with `VITE_SUPABASE_SECRET_KEY` and `src/SSH/.env` fallback) and case-insensitive `profiles.email` lookup (`ilike`) to verify `profiles.password_hash`, provision/sign into a matching Supabase Auth session (`auth.uid() = profile.id`), and resolve active role permissions; added `src/SSH/migrations/20261203_fix_role_permissions_rls.sql` for authenticated `role_permissions` & active `batches` reads, updated `WebsiteAuthContext.tsx`, added `/api` dev proxy in `src/SSH/vite.config.ts`, and upgraded `@hookform/resolvers` to `5.9.2` in `src/SSH` for Zod v4 compatibility; synced rebuilt bundle to `public/ssh-app/`. | Antigravity |

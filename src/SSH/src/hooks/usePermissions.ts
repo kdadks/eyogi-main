@@ -1,5 +1,7 @@
 import { useWebsiteAuth } from '../contexts/WebsiteAuthContext'
+import { useOptionalMultiRole } from '../contexts/MultiRoleContext'
 import { useSupabaseAuth } from './useSupabaseAuth'
+import type { UserRole } from '../types'
 import { useState, useEffect } from 'react'
 import { supabaseAdmin } from '../lib/supabase'
 // Component permissions mapping
@@ -23,18 +25,22 @@ const COMPONENT_PERMISSIONS = {
   StudentDashboard: ['student', 'admin', 'super_admin'],
 } as const
 type ComponentName = keyof typeof COMPONENT_PERMISSIONS
-type UserRole = 'student' | 'teacher' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
 export function usePermissions() {
   const { user: websiteUser, canAccess: websiteCanAccess } = useWebsiteAuth()
   const { profile, user: authUser } = useSupabaseAuth()
+  const multiRole = useOptionalMultiRole()
   const [menuVisibilityMap, setMenuVisibilityMap] = useState<Record<string, boolean>>({})
   const [rolePermissionsMap, setRolePermissionsMap] = useState<Record<string, boolean>>({})
   const [isLoadingMenuVisibility, setIsLoadingMenuVisibility] = useState(false)
 
-  // Load menu visibility and permissions for the current user's role
+  const activeRole = (multiRole?.activeRole ||
+    (authUser && profile ? profile.role : websiteUser?.role) ||
+    null) as UserRole | null
+
+  // Load menu visibility and permissions for the current user's active role
   useEffect(() => {
     const loadMenuVisibility = async () => {
-      if (!authUser || !profile) return
+      if (!activeRole || (!authUser && !websiteUser)) return
 
       try {
         setIsLoadingMenuVisibility(true)
@@ -43,7 +49,7 @@ export function usePermissions() {
         const { data, error } = await supabaseAdmin
           .from('role_permissions')
           .select('permission_id, menu_visible, permissions(resource, action)')
-          .eq('role', profile.role)
+          .eq('role', activeRole)
 
         if (error) {
           console.error('Error loading menu visibility:', error)
@@ -72,32 +78,22 @@ export function usePermissions() {
     }
 
     loadMenuVisibility()
-  }, [authUser, profile])
+  }, [activeRole, authUser, websiteUser])
   const canAccessComponent = (componentName: ComponentName): boolean => {
-    // For admin routes, use AuthContext profile
-    if (authUser && profile) {
+    if (activeRole) {
       const allowedRoles = COMPONENT_PERMISSIONS[componentName]
-      return (allowedRoles as readonly string[]).includes(profile.role)
-    }
-    // For website routes, use WebsiteAuth user
-    if (websiteUser) {
-      const allowedRoles = COMPONENT_PERMISSIONS[componentName]
-      return (allowedRoles as readonly string[]).includes(websiteUser.role)
+      return (allowedRoles as readonly string[]).includes(activeRole)
     }
     return false
   }
   const canAccessResource = (resource: string, action: string = 'read'): boolean => {
-    // For admin routes, use AuthContext profile
     if (authUser && profile) {
-      // Admin roles have full access
-      if (profile.role === 'super_admin') return true
-      if (profile.role === 'admin') return true
+      // Admin roles have full access when active
+      if (activeRole === 'super_admin' || activeRole === 'admin') return true
 
-      // For all other roles (including business_admin), check database permissions
+      // For all other active roles (including business_admin, teacher_admin, etc.), check database permissions
       const key = `${resource.toLowerCase()}.${action}`
-      const hasPermission = rolePermissionsMap[key] ?? false
-
-      return hasPermission
+      return rolePermissionsMap[key] ?? false
     }
     // For website routes, use WebsiteAuth permissions
     if (websiteUser) {
@@ -105,14 +101,7 @@ export function usePermissions() {
     }
     return false
   }
-  const getUserRole = (): UserRole | null => {
-    // For admin routes, use AuthContext profile
-    if (authUser && profile) {
-      return profile.role as UserRole
-    }
-    // For website routes, use WebsiteAuth user
-    return (websiteUser?.role as UserRole) || null
-  }
+  const getUserRole = (): UserRole | null => activeRole
   const isTeacher = (): boolean => {
     return getUserRole() === 'teacher'
   }
@@ -130,11 +119,9 @@ export function usePermissions() {
   }
 
   const canShowInMenu = (resource: string, action: string = 'read'): boolean => {
-    // Super admins and admins always see all menu items
-    if (authUser && profile) {
-      if (profile.role === 'super_admin' || profile.role === 'admin') {
-        return true
-      }
+    // Super admins and admins always see all menu items when active
+    if (activeRole === 'super_admin' || activeRole === 'admin') {
+      return true
     }
 
     // Check menu visibility from database

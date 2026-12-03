@@ -453,12 +453,22 @@ export default function TeacherManagement() {
                           )}
                         </td>
                         <td className="px-6 py-4 text-sm font-medium">
-                          <Link
-                            to={`/admin/teachers/${teacher.id}`}
-                            className="text-orange-600 hover:text-orange-900"
-                          >
-                            View Details
-                          </Link>
+                          <div className="flex items-center gap-3">
+                            <Link
+                              to={`/admin/teachers/${teacher.id}`}
+                              className="text-orange-600 hover:text-orange-900"
+                            >
+                              View Details
+                            </Link>
+                            <Link
+                              to={`/admin/availability?teacherId=${teacher.id}`}
+                              className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-900"
+                              title={`Manage availability for ${teacher.full_name || teacher.email}`}
+                            >
+                              <ClockIcon className="h-4 w-4" aria-hidden="true" />
+                              <span>Availability</span>
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     )

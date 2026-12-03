@@ -7,6 +7,8 @@ import { normalizeCountryToISO3, normalizeStateToISO2 } from '../../lib/iso-util
 import { encryptProfileFields, decryptProfileFields } from '../../lib/encryption'
 import { logEncryptedFieldChanges, type ChangedByInfo } from '../../lib/api/auditTrail'
 import { usePermissions } from '../../hooks/usePermissions'
+import { ALL_ASSIGNABLE_ROLES, getUserRoles, setUserRoles } from '../../lib/api/userRoles'
+import type { UserRole } from '../../types'
 // import AddressForm from '../forms/AddressForm'
 
 // Simple password hashing function (for development - use bcrypt in production)
@@ -72,9 +74,10 @@ interface UserFormModalProps {
 const roleOptions = [
   { value: 'admin', label: 'Admin', color: 'bg-purple-100 text-purple-800' },
   { value: 'business_admin', label: 'Business Admin', color: 'bg-orange-100 text-orange-800' },
+  { value: 'teacher_admin', label: 'Teacher Admin', color: 'bg-indigo-100 text-indigo-800' },
+  { value: 'teacher', label: 'Teacher', color: 'bg-green-100 text-green-800' },
   { value: 'parent', label: 'Parent', color: 'bg-yellow-100 text-yellow-800' },
   { value: 'student', label: 'Student', color: 'bg-blue-100 text-blue-800' },
-  { value: 'teacher', label: 'Teacher', color: 'bg-green-100 text-green-800' },
 ]
 export default function UserFormModal({
   isOpen,
@@ -85,6 +88,7 @@ export default function UserFormModal({
 }: UserFormModalProps) {
   const [loading, setLoading] = useState(false)
   const { currentUser, getUserRole } = usePermissions()
+  const [selectedRoles, setSelectedRoles] = useState<UserRole[]>(['student'])
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -167,7 +171,15 @@ export default function UserFormModal({
         age: calculatedAge !== null ? String(calculatedAge) : '',
         grade: decryptedUser?.grade || '',
       })
+
+      // Load multi-role assignments for this user
+      const primary = (decryptedUser?.role || 'student') as UserRole
+      setSelectedRoles([primary])
+      getUserRoles(user.id, primary).then((roles) => {
+        if (roles.length > 0) setSelectedRoles(roles)
+      })
     } else {
+      setSelectedRoles(['student'])
       setFormData({
         email: '',
         password: '',
@@ -436,6 +448,16 @@ export default function UserFormModal({
           )
         }
 
+        const roleSyncResult = await setUserRoles(
+          userId,
+          formData.role as UserRole,
+          selectedRoles,
+          currentUser?.id,
+        )
+        if (!roleSyncResult.success) {
+          console.warn('Multi-role sync warning:', roleSyncResult.error)
+        }
+
         toast.success('User created successfully!')
       } else {
         // Normalize country and state codes to proper ISO format
@@ -545,6 +567,16 @@ export default function UserFormModal({
           )
         }
 
+        const roleSyncResult = await setUserRoles(
+          user!.id,
+          formData.role as UserRole,
+          selectedRoles,
+          currentUser?.id,
+        )
+        if (!roleSyncResult.success) {
+          console.warn('Multi-role sync warning:', roleSyncResult.error)
+        }
+
         toast.success('User updated successfully!')
       }
       onSuccess()
@@ -604,7 +636,13 @@ export default function UserFormModal({
                 <select
                   name="role"
                   value={formData.role}
-                  onChange={handleInputChange}
+                  onChange={(e) => {
+                    handleInputChange(e)
+                    const nextPrimary = e.target.value as UserRole
+                    setSelectedRoles((prev) =>
+                      prev.includes(nextPrimary) ? prev : [nextPrimary, ...prev],
+                    )
+                  }}
                   className={`w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-blue-500 focus:border-blue-500 ${readOnlyClass}`}
                   required
                   disabled={isReadOnly}
@@ -617,6 +655,51 @@ export default function UserFormModal({
                 </select>
               </div>
             )}
+            {/* Multi-Role Assignment */}
+            <div className="md:col-span-2 bg-gray-50 border border-gray-200 rounded-md p-2.5">
+              <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                <Shield className="h-3 w-3 inline mr-1" />
+                Assigned Roles (Multi-Role Access)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {ALL_ASSIGNABLE_ROLES.map((roleOpt) => {
+                  const isPrimary = formData.role === roleOpt.value
+                  const isChecked = isPrimary || selectedRoles.includes(roleOpt.value)
+                  return (
+                    <label
+                      key={roleOpt.value}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs transition-colors ${
+                        isChecked
+                          ? 'bg-orange-50 border-orange-300 text-orange-900 font-medium'
+                          : 'bg-white border-gray-200 text-gray-700'
+                      } ${isReadOnly || isPrimary ? 'cursor-default' : 'cursor-pointer hover:border-orange-300'}`}
+                      title={roleOpt.description}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        disabled={isReadOnly || isPrimary}
+                        onChange={(e) => {
+                          if (isPrimary) return
+                          setSelectedRoles((prev) =>
+                            e.target.checked
+                              ? Array.from(new Set<UserRole>([...prev, roleOpt.value]))
+                              : prev.filter((r) => r !== roleOpt.value),
+                          )
+                        }}
+                        className="rounded border-gray-300 text-orange-600 focus:ring-orange-500"
+                      />
+                      <span>{roleOpt.label}</span>
+                      {isPrimary && (
+                        <span className="text-[10px] uppercase tracking-wider text-orange-600 font-semibold">
+                          Primary
+                        </span>
+                      )}
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
             {/* Email field - optional for business_admin in create mode */}
             {mode === 'create' && (
               <div>

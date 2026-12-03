@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { SafeReactQuill } from '../ui/SafeReactQuill'
 import { toast } from 'sonner'
 import { useRefresh } from '../../contexts/RefreshContext'
@@ -10,6 +11,8 @@ import {
   XMarkIcon,
   PaintBrushIcon,
   Bars4Icon,
+  ArrowTopRightOnSquareIcon,
+  GlobeAltIcon,
 } from '@heroicons/react/24/outline'
 import { Page } from '../../types'
 import { getPages, createPage, updatePage, deletePage } from '../../lib/api/pages'
@@ -19,13 +22,13 @@ import { sanitizeRichHtml } from '../../utils/sanitize'
 import { Input } from '../ui/Input'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { toSentenceCase } from '../../lib/utils'
-import PageCMSEditor from './PageCMSEditor'
 import HomePageCMSEditor from './HomePageCMSEditor'
 import AboutPageCMSEditor from './AboutPageCMSEditor'
 import ContactPageCMSEditor from './ContactPageCMSEditor'
 import HeaderMenuManagement from './HeaderMenuManagement'
 import FooterMenuManagement from './FooterMenuManagement'
 import SocialMediaManagement from './SocialMediaManagement'
+import PageCMSEditor from './PageCMSEditor'
 
 // Form data interface for creating/editing pages
 interface PageFormData {
@@ -52,21 +55,98 @@ const initialFormData: PageFormData = {
 }
 
 export default function ContentManagement() {
+  const { tab } = useParams<{ tab?: string }>()
+  const navigate = useNavigate()
   const [pages, setPages] = useState<Page[]>([])
   const [filteredPages, setFilteredPages] = useState<Page[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [activeTab, setActiveTab] = useState<
+  type ContentTab =
     | 'pages'
     | 'home-cms'
     | 'about-cms'
     | 'contact-cms'
+    | 'schedule-cms'
     | 'header-menu'
     | 'footer-menu'
     | 'social-media'
-  >('pages')
+  const validTabs: ContentTab[] = [
+    'pages',
+    'home-cms',
+    'about-cms',
+    'contact-cms',
+    'schedule-cms',
+    'header-menu',
+    'footer-menu',
+    'social-media',
+  ]
+
+  const builtInPublicPages: Array<{
+    title: string
+    path: string
+    description: string
+    editorTab?: ContentTab
+    featureKey?: string
+  }> = [
+    {
+      title: 'Home Page',
+      path: '/',
+      description: 'Main landing page for SSH Gurukul University',
+      editorTab: 'home-cms',
+    },
+    {
+      title: 'About Page',
+      path: '/about',
+      description: 'Mission, vision, and Gurukul overview',
+      editorTab: 'about-cms',
+    },
+    {
+      title: 'Contact Page',
+      path: '/contact',
+      description: 'Contact details and inquiry information',
+      editorTab: 'contact-cms',
+    },
+    {
+      title: 'Courses Catalog',
+      path: '/courses',
+      description: 'Public courses directory and enrollment entry point',
+    },
+    {
+      title: 'Gurukuls Directory',
+      path: '/gurukuls',
+      description: 'Explore all Gurukuls and specializations',
+    },
+    {
+      title: 'Live Course Schedule',
+      path: '/schedule',
+      description: 'Real-time batch schedule, seat availability, and direct enrollment',
+      editorTab: 'schedule-cms',
+      featureKey: 'live_course_schedule',
+    },
+  ]
+
+  const filteredBuiltInPages = builtInPublicPages.filter((p) => {
+    if (!searchTerm.trim()) return true
+    const q = searchTerm.toLowerCase()
+    return (
+      p.title.toLowerCase().includes(q) ||
+      p.path.toLowerCase().includes(q) ||
+      p.description.toLowerCase().includes(q)
+    )
+  })
+  const resolvedTab: ContentTab = validTabs.includes(tab as ContentTab)
+    ? (tab as ContentTab)
+    : 'pages'
+  const [activeTab, setActiveTabState] = useState<ContentTab>(resolvedTab)
+  useEffect(() => {
+    setActiveTabState(resolvedTab)
+  }, [resolvedTab])
+  const setActiveTab = (nextTab: ContentTab) => {
+    setActiveTabState(nextTab)
+    navigate(nextTab === 'pages' ? '/admin/content' : `/admin/content/${nextTab}`)
+  }
 
   // Modal States
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -344,6 +424,17 @@ export default function ContentManagement() {
           <PaintBrushIcon className="w-4 h-4" />
           Contact Page Editor
         </button>
+        <button
+          onClick={() => setActiveTab('schedule-cms')}
+          className={`px-4 py-2 font-medium border-b-2 transition-colors flex items-center gap-2 ${
+            activeTab === 'schedule-cms'
+              ? 'border-blue-600 text-blue-600'
+              : 'border-transparent text-gray-600 hover:text-gray-900'
+          }`}
+        >
+          <PaintBrushIcon className="w-4 h-4" />
+          Schedule Page Editor
+        </button>
       </div>
 
       {/* Sub-tabs for Menu Management */}
@@ -421,6 +512,95 @@ export default function ContentManagement() {
               <PlusIcon className="w-4 h-4 mr-2" />
               Create Page
             </Button>
+          </div>
+
+          {/* Built-in Public App Pages */}
+          <div className="bg-white shadow-sm rounded-lg overflow-hidden border border-gray-200">
+            <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <GlobeAltIcon className="w-5 h-5 text-orange-600" />
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Public App Pages (Built-in Routes)
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Core public routes under /ssh-app/ — configure page settings or link them in Header/Footer menus.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-medium text-gray-500">
+                {filteredBuiltInPages.length} pages
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-2.5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Page
+                    </th>
+                    <th className="px-6 py-2.5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Public URL
+                    </th>
+                    <th className="px-6 py-2.5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Visibility / Control
+                    </th>
+                    <th className="px-6 py-2.5 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {filteredBuiltInPages.map((publicPage) => (
+                    <tr key={publicPage.path} className="hover:bg-gray-50">
+                      <td className="px-6 py-3">
+                        <div className="text-sm font-medium text-gray-900">{publicPage.title}</div>
+                        <div className="text-xs text-gray-500">{publicPage.description}</div>
+                      </td>
+                      <td className="px-6 py-3 whitespace-nowrap">
+                        <code className="text-xs bg-orange-50 text-orange-800 px-2 py-1 rounded">
+                          /ssh-app{publicPage.path === '/' ? '' : publicPage.path}
+                        </code>
+                      </td>
+                      <td className="px-6 py-3 whitespace-nowrap">
+                        {publicPage.featureKey ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">
+                            Feature Gate: {publicPage.featureKey}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
+                            Public Route
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-6 py-3 whitespace-nowrap text-right text-sm font-medium">
+                        <div className="flex justify-end gap-2">
+                          {publicPage.editorTab && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setActiveTab(publicPage.editorTab!)}
+                            >
+                              <PencilIcon className="w-3.5 h-3.5 mr-1" />
+                              Edit Settings
+                            </Button>
+                          )}
+                          <a
+                            href={`/ssh-app${publicPage.path === '/' ? '' : publicPage.path}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md text-gray-700 bg-gray-100 hover:bg-gray-200"
+                          >
+                            <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
+                            View
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Pages List */}
@@ -890,6 +1070,9 @@ export default function ContentManagement() {
 
       {/* Contact Page CMS Editor Tab */}
       {activeTab === 'contact-cms' && <ContactPageCMSEditor slug="contact" />}
+
+      {/* Schedule Page CMS Editor Tab */}
+      {activeTab === 'schedule-cms' && <PageCMSEditor pageSlug="schedule" />}
 
       {/* Header Menu Management Tab */}
       {activeTab === 'header-menu' && <HeaderMenuManagement />}

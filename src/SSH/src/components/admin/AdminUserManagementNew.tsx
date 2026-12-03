@@ -22,9 +22,12 @@ import { getUserProfile } from '../../lib/api/users'
 import { sendActivationEmail } from '../../lib/activation-email'
 import { decryptProfileFields } from '../../lib/encryption'
 import { logEncryptedFieldChanges, type ChangedByInfo } from '../../lib/api/auditTrail'
+import { getRolesForUsers } from '../../lib/api/userRoles'
+import type { UserRole } from '../../types'
 type Profile = Database['public']['Tables']['profiles']['Row']
 const AdminUserManagement: React.FC = () => {
   const [users, setUsers] = useState<Profile[]>([])
+  const [userRolesMap, setUserRolesMap] = useState<Record<string, UserRole[]>>({})
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [roleFilter, setRoleFilter] = useState<string>('all')
@@ -67,6 +70,8 @@ const AdminUserManagement: React.FC = () => {
         (user) => user.full_name && user.email && user.role && user.id !== currentUser?.id, // Don't show current admin user
       )
       setUsers(validUsers)
+      const rolesMap = await getRolesForUsers(validUsers.map((u) => u.id))
+      setUserRolesMap(rolesMap)
     } catch {
       toast.error('Failed to load users')
     } finally {
@@ -263,11 +268,12 @@ const AdminUserManagement: React.FC = () => {
       user.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (user.student_id && user.student_id.toLowerCase().includes(searchTerm.toLowerCase()))
+    const assignedRoles = userRolesMap[user.id] || [user.role as UserRole]
     const matchesRole =
       roleFilter === 'all' ||
       (roleFilter === 'admin' &&
-        (user.role === 'admin' || user.role === 'business_admin' || user.role === 'super_admin')) ||
-      user.role === roleFilter
+        assignedRoles.some((r) => r === 'admin' || r === 'business_admin' || r === 'super_admin')) ||
+      assignedRoles.includes(roleFilter as UserRole)
     const matchesStatus =
       statusFilter === 'all' ||
       user.status === statusFilter ||
@@ -301,6 +307,10 @@ const AdminUserManagement: React.FC = () => {
         return 'bg-red-100 text-red-800'
       case 'admin':
         return 'bg-purple-100 text-purple-800'
+      case 'business_admin':
+        return 'bg-orange-100 text-orange-800'
+      case 'teacher_admin':
+        return 'bg-indigo-100 text-indigo-800'
       case 'teacher':
         return 'bg-blue-100 text-blue-800'
       case 'student':
@@ -386,8 +396,10 @@ const AdminUserManagement: React.FC = () => {
               <option value="all">All Roles</option>
               <option value="student">Students</option>
               <option value="teacher">Teachers</option>
-              <option value="admin">Admins</option>
+              <option value="teacher_admin">Teacher Admins</option>
               <option value="parent">Parents</option>
+              <option value="business_admin">Business Admins</option>
+              <option value="admin">Admins</option>
             </select>
           </div>
           {/* Status Filter */}
@@ -478,11 +490,18 @@ const AdminUserManagement: React.FC = () => {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <span
-                      className={`inline-flex px-2 py-1 text-xs font-semibold rounded ${getRoleBadgeColor(user.role)}`}
-                    >
-                      {formatRoleLabel(user.role)}
-                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {Array.from(
+                        new Set<string>([user.role, ...(userRolesMap[user.id] || [])]),
+                      ).map((r) => (
+                        <span
+                          key={r}
+                          className={`inline-flex px-2 py-0.5 text-xs font-semibold rounded ${getRoleBadgeColor(r)}`}
+                        >
+                          {formatRoleLabel(r)}
+                        </span>
+                      ))}
+                    </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span

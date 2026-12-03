@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   XMarkIcon,
@@ -22,21 +22,272 @@ import {
   ClockIcon,
   DocumentChartBarIcon,
   LinkIcon,
+  ChevronDownIcon,
+  CalendarDaysIcon,
 } from '@heroicons/react/24/outline'
 import { useSupabaseAuth } from '../../contexts/AuthContextTypes'
 import { usePermissions } from '../../hooks/usePermissions'
+import RoleSwitcherDropdown from '../layout/RoleSwitcherDropdown'
 
 interface AdminSidebarProps {
   isOpen: boolean
   onClose: () => void
 }
 
+interface NavItem {
+  name: string
+  href: string
+  icon: React.ComponentType<React.SVGProps<SVGSVGElement>>
+  permission?: { resource: string; action: string }
+  adminOnly?: boolean
+}
+
+interface NavCategory {
+  id: string
+  label: string
+  items: NavItem[]
+}
+
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'ssh_admin_sidebar_collapsed'
+
+const primaryNavigation: NavItem = {
+  name: 'Dashboard',
+  href: '/admin/dashboard',
+  icon: HomeIcon,
+  permission: { resource: 'dashboard', action: 'read' },
+}
+
+const navigationCategories: NavCategory[] = [
+  {
+    id: 'people-directory',
+    label: 'People & Directory',
+    items: [
+      {
+        name: 'Users',
+        href: '/admin/users',
+        icon: UsersIcon,
+        permission: { resource: 'users', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can manage users
+      },
+      {
+        name: 'Students',
+        href: '/admin/students',
+        icon: AcademicCapIcon,
+        permission: { resource: 'users', action: 'read' },
+      },
+      {
+        name: 'Parent-Student Binding',
+        href: '/admin/parent-student-binding',
+        icon: LinkIcon,
+        permission: { resource: 'users', action: 'read' },
+        adminOnly: true,
+      },
+    ],
+  },
+  {
+    id: 'teacher-management',
+    label: 'Teacher Management',
+    items: [
+      {
+        name: 'Teachers',
+        href: '/admin/teachers',
+        icon: UserGroupIcon,
+        permission: { resource: 'users', action: 'read' },
+      },
+      {
+        name: 'Course Assignments',
+        href: '/admin/course-assignments',
+        icon: UserGroupIcon,
+        permission: { resource: 'assignments', action: 'read' },
+      },
+      {
+        name: 'Teacher Availability',
+        href: '/admin/availability',
+        icon: ClockIcon,
+        permission: { resource: 'users', action: 'read' },
+      },
+    ],
+  },
+  {
+    id: 'academics-learning',
+    label: 'Academics & Learning',
+    items: [
+      {
+        name: 'Gurukuls',
+        href: '/admin/gurukuls',
+        icon: BuildingLibraryIcon,
+        permission: { resource: 'gurukuls', action: 'read' },
+      },
+      {
+        name: 'Courses',
+        href: '/admin/courses',
+        icon: BookOpenIcon,
+        permission: { resource: 'courses', action: 'read' },
+      },
+      {
+        name: 'Batch Management',
+        href: '/admin/batches',
+        icon: QueueListIcon,
+        permission: { resource: 'batches', action: 'read' },
+      },
+      {
+        name: 'Enrollments',
+        href: '/admin/enrollments',
+        icon: ClipboardDocumentListIcon,
+        permission: { resource: 'enrollments', action: 'read' },
+      },
+      {
+        name: 'Certificates',
+        href: '/admin/certificates',
+        icon: DocumentDuplicateIcon,
+        permission: { resource: 'certificates', action: 'read' },
+      },
+      {
+        name: 'Course Schedule',
+        href: '/admin/schedule',
+        icon: CalendarDaysIcon,
+        permission: { resource: 'courses', action: 'read' },
+      },
+    ],
+  },
+  {
+    id: 'content-media',
+    label: 'Content & Media',
+    items: [
+      {
+        name: 'CMS',
+        href: '/admin/content',
+        icon: DocumentDuplicateIcon,
+        permission: { resource: 'content', action: 'read' },
+      },
+      {
+        name: 'Media',
+        href: '/admin/media',
+        icon: PhotoIcon,
+        permission: { resource: 'media', action: 'read' },
+      },
+    ],
+  },
+  {
+    id: 'finance-billing',
+    label: 'Finance & Billing',
+    items: [
+      {
+        name: 'Invoice',
+        href: '/admin/invoice',
+        icon: DocumentTextIcon,
+        permission: { resource: 'invoice', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can manage invoices
+      },
+      {
+        name: 'Payment',
+        href: '/admin/payment',
+        icon: CreditCardIcon,
+        permission: { resource: 'payment', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can manage payments
+      },
+    ],
+  },
+  {
+    id: 'analytics-reporting',
+    label: 'Analytics & Reporting',
+    items: [
+      {
+        name: 'Analytics',
+        href: '/admin/analytics',
+        icon: ChartBarIcon,
+        permission: { resource: 'analytics', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can view analytics
+      },
+      {
+        name: 'Reports',
+        href: '/admin/reports',
+        icon: DocumentChartBarIcon,
+        permission: { resource: 'analytics', action: 'read' },
+      },
+    ],
+  },
+  {
+    id: 'compliance-security',
+    label: 'Compliance & Security',
+    items: [
+      {
+        name: 'Permissions',
+        href: '/admin/permissions',
+        icon: ShieldCheckIcon,
+        permission: { resource: 'permissions', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can manage permissions
+      },
+      {
+        name: 'Compliance',
+        href: '/admin/compliance',
+        icon: ClipboardDocumentCheckIcon,
+        permission: { resource: 'compliance', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can manage compliance
+      },
+      {
+        name: 'GDPR Requests',
+        href: '/admin/gdpr',
+        icon: ShieldExclamationIcon,
+        permission: { resource: 'compliance', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can manage GDPR requests
+      },
+      {
+        name: 'Audit Trail',
+        href: '/admin/audit-trail',
+        icon: ClockIcon,
+        permission: { resource: 'compliance', action: 'read' },
+        adminOnly: true, // Only admin and super_admin can view audit trail
+      },
+    ],
+  },
+]
+
 const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) => {
-  const { user, profile, signOut } = useSupabaseAuth()
+  const { user, signOut } = useSupabaseAuth()
   const { canAccessResource, canShowInMenu, getUserRole, currentUser, isSuperAdminRole } =
     usePermissions()
   const [isSigningOut, setIsSigningOut] = useState(false)
   const location = useLocation()
+
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)
+      return saved ? (JSON.parse(saved) as Record<string, boolean>) : {}
+    } catch {
+      return {}
+    }
+  })
+
+  // Ensure the category containing the active route is expanded
+  useEffect(() => {
+    const activeCategory = navigationCategories.find((category) =>
+      category.items.some((item) => location.pathname === item.href),
+    )
+    if (!activeCategory) return
+    setCollapsedCategories((prev) => {
+      if (!prev[activeCategory.id]) return prev
+      const next = { ...prev, [activeCategory.id]: false }
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
+      return next
+    })
+  }, [location.pathname])
+
+  const toggleCategory = (categoryId: string) => {
+    setCollapsedCategories((prev) => {
+      const next = { ...prev, [categoryId]: !prev[categoryId] }
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
+      return next
+    })
+  }
 
   const handleSignOut = async () => {
     if (isSigningOut) return // Prevent double-clicks
@@ -47,144 +298,8 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) => {
       setIsSigningOut(false) // Reset if there's an error
     }
   }
-  const navigation = [
-    {
-      name: 'Dashboard',
-      href: '/admin/dashboard',
-      icon: HomeIcon,
-      permission: { resource: 'dashboard', action: 'read' },
-    },
-    {
-      name: 'Users',
-      href: '/admin/users',
-      icon: UsersIcon,
-      permission: { resource: 'users', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can manage users
-    },
-    {
-      name: 'Students',
-      href: '/admin/students',
-      icon: AcademicCapIcon,
-      permission: { resource: 'users', action: 'read' },
-    },
-    {
-      name: 'Teachers',
-      href: '/admin/teachers',
-      icon: UserGroupIcon,
-      permission: { resource: 'users', action: 'read' },
-    },
-    {
-      name: 'Courses',
-      href: '/admin/courses',
-      icon: BookOpenIcon,
-      permission: { resource: 'courses', action: 'read' },
-    },
-    {
-      name: 'Course Assignments',
-      href: '/admin/course-assignments',
-      icon: UserGroupIcon,
-      permission: { resource: 'assignments', action: 'read' },
-    },
-    {
-      name: 'Gurukuls',
-      href: '/admin/gurukuls',
-      icon: BuildingLibraryIcon,
-      permission: { resource: 'gurukuls', action: 'read' },
-    },
-    {
-      name: 'Parent-Student Binding',
-      href: '/admin/parent-student-binding',
-      icon: LinkIcon,
-      permission: { resource: 'users', action: 'read' },
-      adminOnly: true,
-    },
-    {
-      name: 'Enrollments',
-      href: '/admin/enrollments',
-      icon: ClipboardDocumentListIcon,
-      permission: { resource: 'enrollments', action: 'read' },
-    },
-    {
-      name: 'Certificates',
-      href: '/admin/certificates',
-      icon: DocumentDuplicateIcon,
-      permission: { resource: 'certificates', action: 'read' },
-    },
-    {
-      name: 'CMS',
-      href: '/admin/content',
-      icon: DocumentDuplicateIcon,
-      permission: { resource: 'content', action: 'read' },
-    },
-    {
-      name: 'Media',
-      href: '/admin/media',
-      icon: PhotoIcon,
-      permission: { resource: 'media', action: 'read' },
-    },
-    {
-      name: 'Batch Management',
-      href: '/admin/batches',
-      icon: QueueListIcon,
-      permission: { resource: 'batches', action: 'read' },
-    },
-    {
-      name: 'Analytics',
-      href: '/admin/analytics',
-      icon: ChartBarIcon,
-      permission: { resource: 'analytics', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can view analytics
-    },
-    {
-      name: 'Reports',
-      href: '/admin/reports',
-      icon: DocumentChartBarIcon,
-      permission: { resource: 'analytics', action: 'read' },
-    },
-    {
-      name: 'Compliance',
-      href: '/admin/compliance',
-      icon: ClipboardDocumentCheckIcon,
-      permission: { resource: 'compliance', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can manage compliance
-    },
-    {
-      name: 'Invoice',
-      href: '/admin/invoice',
-      icon: DocumentTextIcon,
-      permission: { resource: 'invoice', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can manage invoices
-    },
-    {
-      name: 'Payment',
-      href: '/admin/payment',
-      icon: CreditCardIcon,
-      permission: { resource: 'payment', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can manage payments
-    },
-    {
-      name: 'Permissions',
-      href: '/admin/permissions',
-      icon: ShieldCheckIcon,
-      permission: { resource: 'permissions', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can manage permissions
-    },
-    {
-      name: 'GDPR Requests',
-      href: '/admin/gdpr',
-      icon: ShieldExclamationIcon,
-      permission: { resource: 'compliance', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can manage GDPR requests
-    },
-    {
-      name: 'Audit Trail',
-      href: '/admin/audit-trail',
-      icon: ClockIcon,
-      permission: { resource: 'compliance', action: 'read' },
-      adminOnly: true, // Only admin and super_admin can view audit trail
-    },
-  ]
-  const filteredNavigation = navigation.filter((item) => {
+
+  const canViewItem = (item: NavItem): boolean => {
     const role = getUserRole()
 
     // Super admin and admin always see all menu items
@@ -206,7 +321,40 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) => {
     // If no permission requirement and not adminOnly, show it
     // adminOnly items are already filtered by checking for super_admin/admin above
     return !item.adminOnly
-  })
+  }
+
+  const showPrimaryNav = canViewItem(primaryNavigation)
+  const filteredCategories = navigationCategories
+    .map((category) => ({
+      ...category,
+      items: category.items.filter(canViewItem),
+    }))
+    .filter((category) => category.items.length > 0)
+
+  const renderNavLink = (item: NavItem) => (
+    <NavLink
+      key={item.name}
+      to={item.href}
+      onClick={(e) => {
+        // If clicking the current page link, refresh it
+        if (location.pathname === item.href) {
+          e.preventDefault()
+          window.location.reload()
+        }
+        onClose()
+      }}
+      className={({ isActive }) =>
+        `group flex items-center px-3 py-2 text-sm font-medium rounded-md cursor-pointer transition-colors ${
+          isActive
+            ? 'bg-blue-50 border-r-2 border-blue-500 text-blue-700'
+            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+        }`
+      }
+    >
+      <item.icon className="mr-3 h-5 w-5 flex-shrink-0" aria-hidden="true" />
+      {item.name}
+    </NavLink>
+  )
   return (
     <>
       {/* Mobile backdrop */}
@@ -251,36 +399,37 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Scrollable Navigation */}
-        <nav className="flex-1 overflow-y-auto px-4 py-6">
-          <div className="space-y-1">
-            {filteredNavigation.map((item) => (
-              <NavLink
-                key={item.name}
-                to={item.href}
-                onClick={(e) => {
-                  // If clicking the current page link, refresh it
-                  if (location.pathname === item.href) {
-                    e.preventDefault()
-                    window.location.reload()
-                  }
-                  onClose()
-                }}
-                className={({ isActive }) =>
-                  `group flex items-center px-3 py-2 text-sm font-medium rounded-md cursor-pointer ${
-                    isActive
-                      ? 'bg-blue-50 border-r-2 border-blue-500 text-blue-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  }`
-                }
-              >
-                <item.icon className="mr-3 h-5 w-5 flex-shrink-0" aria-hidden="true" />
-                {item.name}
-              </NavLink>
-            ))}
-          </div>
+        <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {showPrimaryNav && <div className="space-y-1">{renderNavLink(primaryNavigation)}</div>}
+
+          {filteredCategories.map((category) => {
+            const isCollapsed = Boolean(collapsedCategories[category.id])
+            return (
+              <div key={category.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleCategory(category.id)}
+                  aria-expanded={!isCollapsed}
+                  className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+                >
+                  <span>{category.label}</span>
+                  <ChevronDownIcon
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                      isCollapsed ? '-rotate-90' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {!isCollapsed && (
+                  <div className="space-y-1">{category.items.map(renderNavLink)}</div>
+                )}
+              </div>
+            )
+          })}
         </nav>
         {/* Fixed Footer - User info */}
-        <div className="flex-shrink-0 w-full p-4 border-t border-gray-200 bg-white">
+        <div className="flex-shrink-0 w-full p-4 border-t border-gray-200 bg-white space-y-3">
+          <RoleSwitcherDropdown variant="sidebar" onRoleSwitched={onClose} />
           <div className="flex items-center justify-between">
             <div className="flex items-center">
               <div className="flex-shrink-0">

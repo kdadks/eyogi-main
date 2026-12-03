@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { supabaseAdmin } from '../lib/supabase'
+import { supabase, supabaseAdmin } from '../lib/supabase'
 import { generateRoleId } from '../lib/id-generator'
 import { getUserProfile } from '../lib/api/users'
 import { getUserPermissions } from '../lib/api/permissions'
@@ -15,10 +15,6 @@ const hashPassword = async (password: string): Promise<string> => {
   return Array.from(new Uint8Array(hash))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
-}
-const verifyPassword = async (password: string, hash: string): Promise<boolean> => {
-  const passwordHash = await hashPassword(password)
-  return passwordHash === hash
 }
 interface WebsiteAuthContextType {
   // Current website user (from profiles table only)
@@ -81,8 +77,12 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
 
     if (!activeSession) {
       // Browser was refreshed or new tab opened - clear session
+      const hadWebsiteSession = !!localStorage.getItem('website-user-id')
       localStorage.removeItem('website-user-id')
       localStorage.removeItem('eyogi-ssh-local-session')
+      if (hadWebsiteSession) {
+        supabase.auth.signOut().catch(() => {})
+      }
       setLoading(false)
       setInitialized(true)
       return
@@ -138,15 +138,34 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
         setUserPermissions([])
       } else {
         setUser(userData)
-        // Load user permissions from database
+        // Load user permissions from database, falling back to /api/ssh/auth/permissions
+        // if role_permissions RLS restricts direct non-admin SELECTs.
         try {
           const permissions = await getUserPermissions(userId)
-          const permissionMap = permissions
+          let permissionMap = permissions
             .map((perm) => ({
               resource: perm.permission?.resource || '',
               action: perm.permission?.action || '',
             }))
             .filter((perm) => perm.resource && perm.action)
+
+          if (permissionMap.length === 0) {
+            const { data: sessionData } = await supabase.auth.getSession()
+            const token = sessionData.session?.access_token
+            if (token) {
+              const permRes = await fetch('/api/ssh/auth/permissions', {
+                headers: { Authorization: `Bearer ${token}` },
+              })
+              if (permRes.ok) {
+                const permJson = (await permRes.json().catch(() => null)) as {
+                  permissions?: Array<{ resource: string; action: string }>
+                } | null
+                if (permJson?.permissions?.length) {
+                  permissionMap = permJson.permissions
+                }
+              }
+            }
+          }
           setUserPermissions(permissionMap)
         } catch (error) {
           console.warn('Failed to load user permissions:', error)
@@ -165,85 +184,37 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
   }
   const signIn = async (email: string, password: string) => {
     try {
-      // Defensive normalization. Browsers / password managers / mobile keyboards /
-      // pasted credentials sometimes inject characters that look identical to the
-      // human eye but produce different bytes — and SHA-256 is byte-exact.
-      // We:
-      //   1. Apply Unicode NFC normalization (combining marks like é vs e+◌́).
-      //   2. Strip ZERO-WIDTH joiners / BOM / NBSP from the start AND end.
-      //      (We deliberately do NOT strip internal whitespace — passwords may
-      //       legitimately contain spaces.)
-      const normalizedEmail = email.trim().toLowerCase()
-      const nfc = (s: string) => (s.normalize ? s.normalize('NFC') : s)
-      const stripOuter = (s: string) =>
-        s.replace(/^[\s\u00A0\u200B-\u200D\uFEFF]+|[\s\u00A0\u200B-\u200D\uFEFF]+$/g, '')
-      const normalizedPassword = stripOuter(nfc(password))
+      const response = await fetch('/api/ssh/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      })
 
-      // Find user by email
-      const { data: userData, error: userError } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('email', normalizedEmail)
-        .single()
-      if (userError || !userData) {
-        // Distinct branch logging so we can tell from logs which failure happened.
-        console.warn('[signIn] email not found in profiles', { normalizedEmail })
-        return { error: 'Invalid email or password' }
+      const result = (await response.json().catch(() => null)) as {
+        error?: string
+        session?: { access_token: string; refresh_token: string }
+        profile?: Profile
+        permissions?: Array<{ resource: string; action: string }>
+      } | null
+
+      if (!response.ok || !result || result.error || !result.profile) {
+        return { error: result?.error || 'Invalid email or password' }
       }
-      // Check if user has a password hash
-      if (!userData.password_hash) {
-        return { error: 'Account not properly configured. Please contact support.' }
-      }
-      // Try the normalized password first, then fall back to the raw input.
-      // This means existing accounts whose stored hash was computed against a
-      // non-NFC string still work, while new typing is more forgiving.
-      let isValidPassword = await verifyPassword(normalizedPassword, userData.password_hash)
-      if (!isValidPassword && normalizedPassword !== password) {
-        isValidPassword = await verifyPassword(password, userData.password_hash)
-      }
-      if (!isValidPassword) {
-        // Diagnostic ONLY in dev. We never log the plaintext password.
-        // We expose a per-character codepoint fingerprint so the user can compare
-        // what their browser actually submitted vs. what the admin set.
-        // (Codepoints reveal hidden NBSP / zero-width / homoglyph characters.)
-        if (import.meta.env?.DEV) {
-          const codepoints = Array.from(password).map((ch) => ch.codePointAt(0)?.toString(16))
-          console.warn('[signIn] password mismatch', {
-            email: normalizedEmail,
-            rawLen: password.length,
-            normalizedLen: normalizedPassword.length,
-            wasNormalized: password !== normalizedPassword,
-            // Hex codepoints — visible chars stay opaque (we don't show ascii letters
-            // by themselves, just the array of codepoints). This is enough to spot
-            // an unexpected 0xa0 (NBSP), 0x200b (ZWSP), or homoglyph in dev.
-            codepointsHex: codepoints,
-          })
-        } else {
-          console.warn('[signIn] password mismatch', {
-            email: normalizedEmail,
-            rawLen: password.length,
-            normalizedLen: normalizedPassword.length,
-            wasNormalized: password !== normalizedPassword,
-          })
-        }
-        return { error: 'Invalid email or password' }
-      }
-      // Allow login for all statuses except suspended
-      // Users with pending_verification can log in but will see appropriate banners
-      if (userData.status === 'suspended') {
-        return {
-          error:
-            'Your account has been suspended. For activation, kindly get in touch with the administrator.',
+
+      if (result.session?.access_token && result.session?.refresh_token) {
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: result.session.access_token,
+          refresh_token: result.session.refresh_token,
+        })
+        if (sessionError) {
+          console.error('[signIn] Failed to set Supabase session:', sessionError)
+          return { error: 'Failed to establish authenticated session. Please try again.' }
         }
       }
 
-      // Students bound to a parent cannot log in directly
-      if (userData.role === 'student' && userData.parent_id) {
-        return {
-          error:
-            'This student account is managed by a parent. Please contact your parent or the administrator.',
-        }
-      }
+      const userData = result.profile
 
       // Invalidate user profile cache to ensure fresh decrypted data
       queryCache.invalidatePattern(`users:profile:${userData.id}`)
@@ -258,7 +229,7 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
       localStorage.setItem('website-user-id', userData.id)
       sessionStorage.setItem('eyogi-active-session', 'true')
 
-      // Load user permissions from database
+      // Load user permissions from database, falling back to server-resolved permissions
       try {
         const permissions = await getUserPermissions(userData.id)
 
@@ -268,10 +239,12 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
             action: perm.permission?.action || '',
           }))
           .filter((perm) => perm.resource && perm.action)
-        setUserPermissions(permissionMap)
+        setUserPermissions(
+          permissionMap.length > 0 ? permissionMap : result.permissions || [],
+        )
       } catch (error) {
         console.error('Failed to load user permissions during sign in:', error)
-        setUserPermissions([])
+        setUserPermissions(result.permissions || [])
       }
       return { error: null }
     } catch {
@@ -433,6 +406,9 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
       clearTimeout(inactivityTimerRef.current)
       inactivityTimerRef.current = null
     }
+
+    // Clear Supabase Auth session if present
+    await supabase.auth.signOut().catch(() => {})
 
     // Clear all session data
     setUser(null)

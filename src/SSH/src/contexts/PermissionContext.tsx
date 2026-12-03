@@ -1,9 +1,24 @@
-import React, { createContext, useContext, useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { useSupabaseAuth as useAuth } from '../hooks/useSupabaseAuth'
+import { useOptionalMultiRole } from './MultiRoleContext'
+import { supabaseAdmin } from '../lib/supabase'
+import { isFeatureActive } from '../lib/featureFlags'
+
+interface FeatureFlagRecord {
+  is_enabled: boolean
+  menu_visible: boolean
+  visible_from: string | null
+}
+
 interface PermissionContextType {
   canAccess: (resource: string, action: string) => boolean
   hasAnyPermission: (permissions: string[]) => boolean
   getUserPermissions: () => string[]
+  isFeatureEnabled: (featureKey: string) => boolean
+  isMenuVisible: (featureKey: string) => boolean
+  isSuperAdmin: boolean
+  featureFlagsLoaded: boolean
+  refreshFeatureFlags: () => Promise<void>
   isLoading: boolean
 }
 const PermissionContext = createContext<PermissionContextType | undefined>(undefined)
@@ -87,6 +102,19 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
     'content.update',
     'admin.access', // Can access admin interface with limited features
   ],
+  teacher_admin: [
+    'courses.create',
+    'courses.read',
+    'courses.update',
+    'enrollments.read',
+    'enrollments.update',
+    'certificates.read',
+    'certificates.create',
+    'users.read',
+    'content.read',
+    'teacher_admin.access',
+    'admin.access',
+  ],
   student: [
     // Student permissions - view only for own data
     'courses.read',
@@ -102,29 +130,110 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
 }
 export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children }) => {
   const { user, profile, loading: authLoading } = useAuth()
+  const multiRole = useOptionalMultiRole()
   const [isLoading, setIsLoading] = useState(true)
+  const [featureFlags, setFeatureFlags] = useState<Record<string, FeatureFlagRecord>>({})
+  const [featureFlagsLoaded, setFeatureFlagsLoaded] = useState(false)
+
   useEffect(() => {
-    // Permission loading is tied to auth loading
     setIsLoading(authLoading)
   }, [authLoading])
-  const getUserRole = (): string => {
-    // Admin console users without profiles are super admins
+
+  const getUserRole = useCallback((): string => {
+    if (multiRole?.activeRole) {
+      return multiRole.activeRole
+    }
     if (user && !profile) {
       return 'super_admin'
     }
-    // Users with profiles use their assigned role
-    return profile?.role || 'student'
-  }
+    if (!user && !profile) {
+      return 'public'
+    }
+    return profile?.role || 'public'
+  }, [multiRole?.activeRole, user, profile])
+
+  const activeRole = getUserRole()
+  const isSuperAdmin = activeRole === 'super_admin'
+
+  const refreshFeatureFlags = useCallback(async () => {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('role_permissions')
+        .select('role, is_enabled, menu_visible, visible_from, permissions(feature_key, resource, action)')
+        .eq('role', activeRole)
+
+      if (error) {
+        // Gracefully fall back if migration hasn't been applied yet
+        setFeatureFlagsLoaded(true)
+        return
+      }
+
+      const map: Record<string, FeatureFlagRecord> = {}
+      ;(data || []).forEach(
+        (row: {
+          is_enabled?: boolean
+          menu_visible?: boolean
+          visible_from?: string | null
+          permissions?:
+            | { feature_key?: string; resource?: string; action?: string }
+            | Array<{ feature_key?: string; resource?: string; action?: string }>
+            | null
+        }) => {
+          const perm = Array.isArray(row.permissions) ? row.permissions[0] : row.permissions
+          if (!perm) return
+          const record: FeatureFlagRecord = {
+            is_enabled: row.is_enabled ?? true,
+            menu_visible: row.menu_visible ?? true,
+            visible_from: row.visible_from ?? null,
+          }
+          if (perm.feature_key) {
+            map[perm.feature_key] = record
+          }
+          if (perm.resource && perm.action) {
+            map[`${perm.resource}.${perm.action}`] = record
+          }
+        },
+      )
+      setFeatureFlags(map)
+      setFeatureFlagsLoaded(true)
+    } catch {
+      setFeatureFlagsLoaded(true)
+    }
+  }, [activeRole])
+
+  useEffect(() => {
+    if (!authLoading) {
+      refreshFeatureFlags()
+    }
+  }, [authLoading, refreshFeatureFlags])
+
+  useEffect(() => {
+    const channel = supabaseAdmin
+      .channel(`role_permissions_${activeRole}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'role_permissions' },
+        () => {
+          refreshFeatureFlags()
+        },
+      )
+      .subscribe()
+
+    return () => {
+      supabaseAdmin.removeChannel(channel)
+    }
+  }, [activeRole, refreshFeatureFlags])
+
   const getUserPermissions = (): string[] => {
-    const userRole = getUserRole()
-    return ROLE_PERMISSIONS[userRole] || []
+    return ROLE_PERMISSIONS[activeRole] || []
   }
   const canAccess = (resource: string, action: string): boolean => {
-    // Admin Console: Any Supabase authenticated user has full permissions
-    if (user) {
+    if (user && !profile && !multiRole?.activeRole) {
       return true
     }
-    // Website Dashboard: Use role-based permissions for profile users
+    if (activeRole === 'super_admin' || activeRole === 'admin') {
+      return true
+    }
     const permissionKey = `${resource}.${action}`
     const userPermissions = getUserPermissions()
     return userPermissions.includes(permissionKey)
@@ -133,10 +242,34 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
     const userPermissions = getUserPermissions()
     return permissions.some((permission) => userPermissions.includes(permission))
   }
+  const isFeatureEnabled = useCallback(
+    (featureKey: string): boolean => {
+      if (isSuperAdmin) return true
+      const flag = featureFlags[featureKey]
+      // If no explicit override exists in DB, allow by default so existing features remain working
+      if (!flag) return true
+      return isFeatureActive(flag)
+    },
+    [featureFlags, isSuperAdmin],
+  )
+  const isMenuVisible = useCallback(
+    (featureKey: string): boolean => {
+      if (isSuperAdmin) return true
+      const flag = featureFlags[featureKey]
+      if (!flag) return true
+      return isFeatureActive(flag) && flag.menu_visible !== false
+    },
+    [featureFlags, isSuperAdmin],
+  )
   const value: PermissionContextType = {
     canAccess,
     hasAnyPermission,
     getUserPermissions,
+    isFeatureEnabled,
+    isMenuVisible,
+    isSuperAdmin,
+    featureFlagsLoaded,
+    refreshFeatureFlags,
     isLoading,
   }
   return <PermissionContext.Provider value={value}>{children}</PermissionContext.Provider>

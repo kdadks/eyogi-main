@@ -8,7 +8,7 @@ export interface Database {
           email: string
           full_name: string | null
           avatar_url: string | null
-          role: 'student' | 'teacher' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
+          role: 'student' | 'teacher' | 'teacher_admin' | 'admin' | 'business_admin' | 'super_admin' | 'parent'
           status: 'pending_verification' | 'active' | 'inactive' | 'suspended' | null
           age: number | null
           date_of_birth: string | null
