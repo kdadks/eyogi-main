@@ -75,18 +75,19 @@ The eYogi Ecosystem is unified onto a **single, unified Supabase backend**:
 
 ```
 Phase 2 Functional Scope Breakdown:
-├── Module 1: eYogi Public Portal Redesign & WhatsApp Sticky Action Button
-├── Module 2: Automated SumUp / Stripe Donation Flow & Tax Receipts
+├── Module 1: eYogi Public Portal Redesign & WhatsApp Sticky Action Button (WhatsApp Button ✅; Public Portal Redesign Pending)
+├── Module 2: Automated SumUp / Stripe Public Donation Checkout Flow (Pending)
 ├── Module 3: Teacher Onboarding, Default Documents & Mandatory NDA Workflow
-├── Module 4: Public Guru / Teachers Directory & Profile Management
+├── Module 4: Public Guru / Teachers Directory & Profile Management ✅ Completed
 ├── Module 5: Enterprise Document Library & Workflow Triggers
-├── Module 6: Bidirectional Feedback Engine (Teacher-to-Student & Parent-to-Course)
-├── Module 7: Comprehensive Quiz Management (Teacher, Student & Parent Workflows)
+├── Module 6: Bidirectional Feedback Engine (Teacher-to-Student & Parent-to-Course) ✅ Completed
+├── Module 7: Comprehensive Quiz Management (Teacher, Student & Parent Workflows) ✅ Completed
 ├── Module 8: Course Schedule Management (Admin, Teacher & Public Live Schedule) ✅ Completed
 ├── Module 9: Teacher Availability Management (Teacher & Admin Portals) ✅ Completed
 ├── Module 10: Course Material Lifecycle (Templates, Review, Secure Viewer)
 ├── Module 11: Teacher Admin Operational Suite (11 Modules) ✅ Completed
-└── Module 12: Super Admin Feature Toggle & Role Visibility Matrix (/ssh-app/admin/permissions) ✅ Completed
+├── Module 12: Super Admin Feature Toggle & Role Visibility Matrix (/ssh-app/admin/permissions) ✅ Completed
+└── Module 13: Member Management, Admin Donations & Receipts, Financial Reporting & Enterprise Course Executive View ✅ Completed
 ```
 
 ---
@@ -675,12 +676,11 @@ graph TD
   - Admin Teacher Onboarding verification & approval interface (`teacher_code` generation).
   *(Note: Sub-Phases 3–6 register all new features in `/ssh-app/admin/permissions` so Super Admin can toggle every capability ON/OFF per role, including `public`.)*
 
-### Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only)
+### Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only) *(Module 4 ✅ Completed — Dec 3, 2026; Document Library Pending)*
 - **Scope**:
-  - Hosted strictly under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
-  - Public `/gurus` and `/teachers` directory (`/ssh-app/gurus`, `/ssh-app/teachers`) with tile grid and rich modal overlay (150-200 word bio, credentials, achievements, specialty tags).
-  - `JSON-LD Person` structured data schema generator for SEO.
-  - Teacher self-service profile management and Admin CRUD (`GuruManagement.tsx`) with image upload/resize.
+  - ✅ Hosted strictly under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
+  - ✅ Public `/gurus` and `/teachers` directory (`/ssh-app/gurus`, `/ssh-app/gurus/:slug`, `/ssh-app/teachers`) with tile grid, rich modal overlay, and `JSON-LD Person` structured data schema (`GurusPage.tsx`, `gurus.ts`).
+  - ✅ Admin CRUD (`GuruManagement.tsx` at `/ssh-app/admin/gurus`) linked to `profiles` (`role = 'teacher'`), Header/Footer menu integration, and `public_guru_directory` feature toggle.
   - Supabase table `document_library` supporting DOCX, PPT, PDF, PNG, JPG with versioning and full-text search.
   - `document_assignments` engine mapping documents to signup and compliance workflow triggers.
 
@@ -693,19 +693,25 @@ graph TD
   - ✅ Automated session generation for active batches (`schedules.ts`).
   - ✅ Real-time conflict detection engine (`scheduleConflictDetector.ts` & `check_schedule_conflict`) preventing teacher double-booking and checking availability during batch creation.
 
-### Sub-Phase 5: Quiz Management System & Motivational Badging Engine
+### Sub-Phase 5: Quiz Management System & Motivational Badging Engine ✅ *(Completed — Dec 3, 2026)*
 - **Scope**:
-  - Supabase schemas: `quizzes`, `quiz_questions`, `quiz_attempts`, `student_badges`.
-  - Teacher Quiz Creator: Active batch enforcement (blocks inactive batches), automated email alerts with direct links.
-  - Student/Parent Quiz Runner: Unauthenticated deep-link handling via login redirect, draft saving, final submission.
-  - Grading Engine: Automatic score percentage calculation, and automated badge awarding strictly for scores $>80\%$ displayed on student/parent dashboards.
-  - Quiz cloning mechanism for future active batches.
+  - ✅ Supabase schemas (`src/SSH/migrations/phase2_modules_4_6_7.sql`): `quizzes`, `quiz_questions`, `quiz_attempts`, `student_badges`.
+  - ✅ Teacher & Admin Quiz Manager (`QuizManager.tsx` at `/ssh-app/admin/quizzes`): Active batch enforcement (`publishQuizToBatch` blocks inactive batches), quiz cloning, grading, and `quiz_management` feature toggle.
+  - ✅ Student/Parent Quiz Runner (`QuizRunnerPage.tsx` at `/ssh-app/quizzes/:quizId`) & Student Badges (`StudentQuizzesAndBadges.tsx`): Draft saving, final submission, automatic score percentage calculation, and automated `EXCELLENCE_80_PLUS` badge awarding strictly for scores $>80\%$.
 
-### Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite
+### Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite *(Modules 6 & 11 ✅ Completed — Dec 3, 2026; DRM Materials Pending)*
 - **Scope**:
   - Course Material lifecycle: Admin UI template builder, teacher drafting & review queue (Approve/Changes Requested).
   - Secure In-Portal Viewer: Disabled right-click context menu, suppressed download/save buttons, embedded external video streaming (YouTube/OneDrive) without file storage overhead.
-  - Bidirectional Feedback: `student_course_feedback` (Teacher-to-Student) and `parent_course_feedback` (Parent-to-Course) with role-restricted visibility.
+  - ✅ Bidirectional Feedback (`FeedbackHub.tsx` at `/ssh-app/admin/feedback`, `feedback.ts`): `student_course_feedback` (Teacher-to-Student) and `parent_course_feedback` (Parent-to-Course) with role-restricted visibility and `bidirectional_feedback` feature toggle.
   - ✅ Dedicated Teacher Admin Portal (`TeacherAdminDashboard.tsx`) with 11 operational modules at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`.
   - Full implementation of `InvoiceManagement.tsx` and `PaymentManagement.tsx` replacing `ComingSoon` placeholders.
+
+### Module 13: Member Management, Admin Donations & Receipts, Financial Reporting & Enterprise Course Executive View ✅ *(Completed — Dec 4, 2026)*
+- **Scope**:
+  - ✅ **Member Management (`/ssh-app/admin/members`)**: Full CRUD member directory (`MemberManagement.tsx`, `members.ts`) with automated `EYGI/MEM/YYYY/MM/[Increment]` ID generation, payment amount/frequency (`Monthly`/`Annually`), and `member_management` feature toggle.
+  - ✅ **Donations & Receipt Generation (`/ssh-app/admin/donations`, `/donations/issue`, `/donations/:receiptId/reissue`, `/donations/templates`, `/donations/templates/new`, `/donations/templates/:templateId/edit`)**: `DonationReceiptManagement.tsx`, `ReceiptTemplateEditorModal.tsx`, `receipts.ts`, and `receiptGenerator.ts` supporting Membership Dues & One-Off Donations, `EYGI/REC/YYYY/MM/XXXX` 4-digit receipt numbering, pre-issue live receipt preview, PDF storage in dedicated `receipts` Supabase Storage bucket, automatic email delivery + resend + Edit & Reissue workflow, and `donation_receipt_management` feature toggle.
+  - ✅ **Financial Dashboard & Audit Reporting (`/ssh-app/admin/finance`)**: `FinancialDashboard.tsx` with Board-ready Executive & Public Summary (Total Revenue, Membership Growth, Recurring vs. One-Off Ratio, Expenses & Net Health, 6-month trend) and Detailed Audit View (date/donor/method filters + CSV/PDF export), controlled via `financial_dashboard` feature toggle.
+  - ✅ **Enterprise Course Executive Dashboard (`/ssh-app/admin/courses-overview`, `/ssh-app/admin/course-executive`, & `AdminDashboard.tsx`)**: `EnterpriseCourseDashboard.tsx` and `courseExecutive.ts` providing single-snapshot & detailed batch/student drill-down (batches via `batch_courses`, enrollments, completed classes, overall & per-student attendance, decrypted Name/Age/Location), optional Gurukul-filtered Course selector in `BatchModal.tsx`, and `enterprise_course_dashboard` feature toggle.
+  - ✅ **Schedule Calendar & Permissions UX**: Thicker `font-extrabold` course titles and deterministic 8-theme gradient tiles in `/ssh-app/schedule` (`MasterCalendarView.tsx`), plus permission search filtering in `/ssh-app/admin/permissions` (`AdminPermissionManagement.tsx`).
 

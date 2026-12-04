@@ -505,12 +505,13 @@ CREATE TABLE public.parent_course_feedback (
 
 | Sub-Phase | Verification Command | Mandatory Gate Criteria | Test Case Ref |
 | :--- | :--- | :--- | :--- |
-| **Sub-Phase 1** | `npx tsc --noEmit && yarn lint` | Sticky WhatsApp renders; SumUp checkout & PDF receipt work via Supabase | TC-P2-01 |
-| **Sub-Phase 2** | `cd src/SSH && npx vitest run` | Multi-role switcher works (✅); Super Admin feature toggles work for all roles incl. `public` (✅); NDA onboarding pending | TC-P2-02 (✅), TC-P2-06, TC-P2-12 (✅) |
-| **Sub-Phase 3** | `cd src/SSH && npm run type-check && npm test` | Guru directory (`ssh-app` only) modal overlay renders; doc library assigns dynamically | TC-P2-03, TC-P2-11 |
-| **Sub-Phase 4** | `cd src/SSH && npx vitest run` | Schedules generate for active batches (✅); public `/schedule` shows live seats & enroll link (✅); conflict detector blocks overlaps (✅) | TC-P2-07 (✅), TC-P2-08 (✅) |
-| **Sub-Phase 5** | `cd src/SSH && npm run type-check && npm test` | Active batch quiz publish enforced; score $>80\%$ awards badge | TC-P2-05 |
-| **Sub-Phase 6** | `yarn build` (Root full build) | DRM viewer blocks right-click; feedback forms render; all 11 modules pass | TC-P2-09, TC-P2-10, TC-INT-01 |
+| **Sub-Phase 1** | `npx tsc --noEmit && yarn lint` | Sticky WhatsApp renders (✅); eYogi Public Portal Redesign & SumUp Public Donation Checkout (Pending) | TC-P2-01 |
+| **Sub-Phase 2** | `cd src/SSH && npx vitest run` | Multi-role switcher works (✅); Super Admin feature toggles work for all roles incl. `public` + search (✅); NDA onboarding pending | TC-P2-02 (✅), TC-P2-06, TC-P2-12 (✅) |
+| **Sub-Phase 3** | `cd src/SSH && npm run type-check && npm test` | Guru directory (`ssh-app` only) modal overlay & JSON-LD render (✅); doc library assigns dynamically (Pending) | TC-P2-03 (✅), TC-P2-11 |
+| **Sub-Phase 4** | `cd src/SSH && npx vitest run` | Schedules generate for active batches (✅); public `/schedule` shows live seats, enroll link & colorful tiles (✅); conflict detector blocks overlaps (✅) | TC-P2-07 (✅), TC-P2-08 (✅) |
+| **Sub-Phase 5** | `cd src/SSH && npm run type-check && npm test` | Active batch quiz publish enforced (✅); score $>80\%$ awards `EXCELLENCE_80_PLUS` badge (✅) | TC-P2-05 (✅) |
+| **Sub-Phase 6** | `yarn build` (Root full build) | DRM viewer blocks right-click (Pending); feedback forms render (✅); all 11 Teacher Admin modules pass (✅) | TC-P2-09, TC-P2-10 (✅), TC-INT-01 |
+| **Module 13 (Enterprise Ops & Finance)** | `cd src/SSH && npm test && npm run build` | Member Management (`EYGI/MEM`), Admin Donations/Receipts (`EYGI/REC`, `receipts` bucket), Financial Dashboard & Enterprise Course Executive View pass (✅) | TC-SSH-FIN-01 (✅) |
 
 ---
 

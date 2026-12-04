@@ -63,6 +63,80 @@ function fromMinutes(totalMins: number): string {
 
 const DAY_VIEW_HOURS = Array.from({ length: 16 }, (_, i) => i + 6) // 06:00 .. 21:00
 
+interface CourseTileTheme {
+  container: string
+  title: string
+  meta: string
+  icon: string
+}
+
+const COURSE_TILE_THEMES: CourseTileTheme[] = [
+  {
+    container:
+      'bg-gradient-to-br from-orange-50 to-amber-100/80 border-orange-300 border-l-4 border-l-orange-500 text-orange-950 hover:from-orange-100 hover:to-amber-100',
+    title: 'text-orange-950',
+    meta: 'text-orange-800/90',
+    icon: 'text-orange-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-emerald-50 to-teal-100/80 border-emerald-300 border-l-4 border-l-emerald-500 text-emerald-950 hover:from-emerald-100 hover:to-teal-100',
+    title: 'text-emerald-950',
+    meta: 'text-emerald-800/90',
+    icon: 'text-emerald-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-indigo-50 to-blue-100/80 border-indigo-300 border-l-4 border-l-indigo-500 text-indigo-950 hover:from-indigo-100 hover:to-blue-100',
+    title: 'text-indigo-950',
+    meta: 'text-indigo-800/90',
+    icon: 'text-indigo-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-rose-50 to-pink-100/80 border-rose-300 border-l-4 border-l-rose-500 text-rose-950 hover:from-rose-100 hover:to-pink-100',
+    title: 'text-rose-950',
+    meta: 'text-rose-800/90',
+    icon: 'text-rose-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-violet-50 to-purple-100/80 border-violet-300 border-l-4 border-l-violet-500 text-violet-950 hover:from-violet-100 hover:to-purple-100',
+    title: 'text-violet-950',
+    meta: 'text-violet-800/90',
+    icon: 'text-violet-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-sky-50 to-cyan-100/80 border-sky-300 border-l-4 border-l-sky-500 text-sky-950 hover:from-sky-100 hover:to-cyan-100',
+    title: 'text-sky-950',
+    meta: 'text-sky-800/90',
+    icon: 'text-sky-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-amber-50 to-yellow-100/80 border-amber-300 border-l-4 border-l-amber-500 text-amber-950 hover:from-amber-100 hover:to-yellow-100',
+    title: 'text-amber-950',
+    meta: 'text-amber-800/90',
+    icon: 'text-amber-600',
+  },
+  {
+    container:
+      'bg-gradient-to-br from-fuchsia-50 to-pink-100/80 border-fuchsia-300 border-l-4 border-l-fuchsia-500 text-fuchsia-950 hover:from-fuchsia-100 hover:to-pink-100',
+    title: 'text-fuchsia-950',
+    meta: 'text-fuchsia-800/90',
+    icon: 'text-fuchsia-600',
+  },
+]
+
+function getCourseTileTheme(courseKey: string): CourseTileTheme {
+  let hash = 0
+  for (let i = 0; i < courseKey.length; i++) {
+    hash = (hash * 31 + courseKey.charCodeAt(i)) >>> 0
+  }
+  return COURSE_TILE_THEMES[hash % COURSE_TILE_THEMES.length]
+}
+
 export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
   schedules,
   onSelectSchedule,
@@ -217,11 +291,40 @@ export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
 
   const renderSessionChip = (s: CourseSchedule) => {
     const hasConflict = conflictIds.has(s.id)
+    const isCancelled = s.status === 'Cancelled'
     const isDraggable = Boolean(onRescheduleSession && !s.id.startsWith('preview-'))
+    const courseTitle = s.course?.title || 'Course Session'
+    const theme = getCourseTileTheme(s.course_id || courseTitle)
+
+    const containerColorClasses = hasConflict
+      ? 'bg-red-50 border-red-300 border-l-4 border-l-red-600 text-red-950 hover:bg-red-100'
+      : isCancelled
+        ? 'bg-gray-100 border-gray-200 border-l-4 border-l-gray-400 text-gray-500 line-through'
+        : theme.container
+
+    const titleColorClass = hasConflict
+      ? 'text-red-950'
+      : isCancelled
+        ? 'text-gray-500'
+        : theme.title
+
+    const metaColorClass = hasConflict
+      ? 'text-red-800'
+      : isCancelled
+        ? 'text-gray-400'
+        : theme.meta
+
+    const iconColorClass = hasConflict
+      ? 'text-red-600'
+      : isCancelled
+        ? 'text-gray-400'
+        : theme.icon
+
     return (
       <button
         key={s.id}
         type="button"
+        title={courseTitle}
         draggable={isDraggable}
         onDragStart={(e) => {
           if (!isDraggable) return
@@ -234,31 +337,27 @@ export const MasterCalendarView: React.FC<MasterCalendarViewProps> = ({
           setDropTargetKey(null)
         }}
         onClick={() => onSelectSchedule?.(s)}
-        className={`w-full text-left p-2 rounded-lg border text-xs transition-all hover:shadow-sm ${
+        className={`w-full text-left p-2.5 rounded-lg border text-xs transition-all hover:shadow-md ${
           isDraggable ? 'cursor-grab active:cursor-grabbing' : ''
-        } ${draggingSessionId === s.id ? 'opacity-50' : ''} ${
-          hasConflict
-            ? 'bg-red-50 border-red-300 text-red-900'
-            : s.status === 'Cancelled'
-              ? 'bg-gray-100 border-gray-200 text-gray-500 line-through'
-              : 'bg-orange-50 border-orange-200 text-gray-900 hover:bg-orange-100'
-        }`}
+        } ${draggingSessionId === s.id ? 'opacity-50' : ''} ${containerColorClasses}`}
       >
-        <div className="flex items-center justify-between gap-1 font-semibold truncate">
-          <span className="truncate">{s.course?.title || 'Course Session'}</span>
+        <div className="flex items-center justify-between gap-1">
+          <span className={`truncate font-extrabold text-[13px] tracking-tight ${titleColorClass}`}>
+            {courseTitle}
+          </span>
           {hasConflict && (
             <ExclamationTriangleIcon className="h-3.5 w-3.5 text-red-600 shrink-0" title="Conflict" />
           )}
         </div>
-        <div className="flex items-center gap-1 text-[11px] text-gray-600 mt-0.5">
-          <ClockIcon className="h-3 w-3 shrink-0" />
+        <div className={`flex items-center gap-1 text-[11px] font-medium mt-1 ${metaColorClass}`}>
+          <ClockIcon className={`h-3 w-3 shrink-0 ${iconColorClass}`} />
           <span>
             {s.start_time.slice(0, 5)}–{s.end_time.slice(0, 5)}
           </span>
         </div>
         {s.teacher?.full_name && (
-          <div className="flex items-center gap-1 text-[11px] text-gray-500 truncate mt-0.5">
-            <UserIcon className="h-3 w-3 shrink-0" />
+          <div className={`flex items-center gap-1 text-[11px] truncate mt-0.5 ${metaColorClass}`}>
+            <UserIcon className={`h-3 w-3 shrink-0 ${iconColorClass}`} />
             <span className="truncate">{s.teacher.full_name}</span>
           </div>
         )}

@@ -18,6 +18,8 @@ import {
 import { supabaseAdmin } from '../../lib/supabase'
 import { getBatchStats } from '../../lib/api/batches'
 import { decryptProfileFields } from '../../lib/encryption'
+import EnterpriseCourseDashboard from './EnterpriseCourseDashboard'
+import FeatureGate from '../common/FeatureGate'
 interface DashboardStats {
   totalUsers: number
   totalCourses: number
@@ -58,6 +60,7 @@ const AdminDashboard: React.FC = () => {
   })
   const [activities, setActivities] = useState<ActivityItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [showEnterpriseCourseView, setShowEnterpriseCourseView] = useState(false)
   useEffect(() => {
     loadDashboardStats()
     loadRecentActivities()
@@ -325,6 +328,41 @@ const AdminDashboard: React.FC = () => {
   }
   return (
     <div className="space-y-6">
+      {/* Enterprise Course Executive Banner (controlled via /admin/permissions) */}
+      <FeatureGate featureKey="enterprise_course_dashboard" fallback={null}>
+        <div className="bg-gradient-to-r from-orange-600 to-amber-500 rounded-xl shadow-sm p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold">Enterprise Course Executive Snapshot</h2>
+            <p className="text-xs text-orange-100 mt-0.5">
+              Pull up the complete picture across all courses: batches, enrollments, classes, and
+              attendance.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowEnterpriseCourseView((prev) => !prev)}
+              className="px-4 py-2 rounded-lg bg-white text-orange-700 text-xs font-bold shadow-sm hover:bg-orange-50 transition-colors cursor-pointer"
+            >
+              {showEnterpriseCourseView ? 'Hide Inline Snapshot' : 'Pull Up Full Course View'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/courses-overview')}
+              className="px-4 py-2 rounded-lg bg-orange-700/60 text-white border border-white/30 text-xs font-semibold hover:bg-orange-700 transition-colors cursor-pointer"
+            >
+              Open Dedicated View
+            </button>
+          </div>
+        </div>
+
+        {showEnterpriseCourseView && (
+          <div className="bg-gray-50 border border-orange-200 rounded-2xl p-6">
+            <EnterpriseCourseDashboard />
+          </div>
+        )}
+      </FeatureGate>
+
       {/* Stats Grid */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {statCards.map((card, index) => (

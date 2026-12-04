@@ -22,6 +22,8 @@ import {
   Eye,
   EyeOff,
   Menu,
+  Search,
+  X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { usePermissions } from '../../contexts/PermissionContext'
@@ -118,6 +120,7 @@ export default function AdminPermissionManagement() {
   const [visibleFromMap, setVisibleFromMap] =
     useState<Record<string, Record<string, string | null>>>(ROLE_SCHEDULE_DEFAULTS)
   const [selectedRole, setSelectedRole] = useState<string>('public')
+  const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [syncingCatalog, setSyncingCatalog] = useState(false)
   const [hasChanges, setHasChanges] = useState(false)
@@ -363,8 +366,19 @@ export default function AdminPermissionManagement() {
   }
   const roles = Object.keys(ROLE_DEFAULTS)
   const currentPermissions = rolePermissions[selectedRole] || []
-  // Group permissions by resource
-  const groupedPermissions = permissions.reduce(
+  // Filter and group permissions by resource
+  const filteredPermissions = permissions.filter((permission) => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return true
+    return (
+      permission.name.toLowerCase().includes(q) ||
+      permission.description.toLowerCase().includes(q) ||
+      permission.resource.toLowerCase().includes(q) ||
+      permission.action.toLowerCase().includes(q)
+    )
+  })
+
+  const groupedPermissions = filteredPermissions.reduce(
     (acc, permission) => {
       const resource = permission.resource
       if (!acc[resource]) {
@@ -514,6 +528,33 @@ export default function AdminPermissionManagement() {
         </Card>
       )}
       <div className="space-y-6">
+        {permissions.length > 0 && (
+          <div className="bg-white border border-gray-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search permissions by feature name, resource, action, or description..."
+                className="w-full pl-9 pr-9 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <div className="text-xs text-gray-500 shrink-0">
+              Showing {filteredPermissions.length} of {permissions.length} permissions
+            </div>
+          </div>
+        )}
         {permissions.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center">
@@ -552,6 +593,12 @@ export default function AdminPermissionManagement() {
                   <li>3. Click the "Refresh" button above</li>
                 </ol>
               </div>
+            </CardContent>
+          </Card>
+        ) : filteredPermissions.length === 0 ? (
+          <Card>
+            <CardContent className="p-8 text-center text-sm text-gray-500">
+              No permissions match &ldquo;{searchQuery}&rdquo;.
             </CardContent>
           </Card>
         ) : (

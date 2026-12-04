@@ -75,6 +75,14 @@ const GuruManagement = lazy(() => import('./components/admin/GuruManagement'))
 const FeedbackHub = lazy(() => import('./components/feedback/FeedbackHub'))
 const QuizManager = lazy(() => import('./components/quiz/QuizManager'))
 const QuizRunnerPage = lazy(() => import('./pages/QuizRunnerPage'))
+const MemberManagement = lazy(() => import('./components/admin/MemberManagement'))
+const DonationReceiptManagement = lazy(
+  () => import('./components/admin/DonationReceiptManagement'),
+)
+const FinancialDashboard = lazy(() => import('./components/admin/FinancialDashboard'))
+const EnterpriseCourseDashboard = lazy(
+  () => import('./components/admin/EnterpriseCourseDashboard'),
+)
 // Loading component
 const LoadingFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-white to-red-50">
@@ -342,6 +350,94 @@ function App() {
               <Route path="audit-trail" element={<AuditTrailManagement />} />
               <Route path="reports" element={<ReportsManagement />} />
               <Route path="parent-student-binding" element={<ParentStudentBinding />} />
+              <Route
+                path="members"
+                element={
+                  <FeatureGate featureKey="member_management">
+                    <MemberManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="donations"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="donations/issue"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="donations/:receiptId/reissue"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="donations/templates"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="donations/templates/new"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="donations/templates/:templateId/edit"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="receipts"
+                element={
+                  <FeatureGate featureKey="donation_receipt_management">
+                    <DonationReceiptManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="finance"
+                element={
+                  <FeatureGate featureKey="financial_dashboard">
+                    <FinancialDashboard />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="courses-overview"
+                element={
+                  <FeatureGate featureKey="enterprise_course_dashboard">
+                    <EnterpriseCourseDashboard />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="course-executive"
+                element={
+                  <FeatureGate featureKey="enterprise_course_dashboard">
+                    <EnterpriseCourseDashboard />
+                  </FeatureGate>
+                }
+              />
             </Route>
             {/* Detail pages */}
             <Route path="/courses/:id" element={<CourseDetailPage />} />

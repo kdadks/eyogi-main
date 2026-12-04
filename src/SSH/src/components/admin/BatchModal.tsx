@@ -64,6 +64,7 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
         max_students: batch.max_students?.toString() || '',
         status: batch.status || 'not_started',
       })
+      setSelectedCourseId(batch.course?.id || batch.course_id || '')
     } else if (profile?.role === 'teacher' && profile?.id) {
       // Auto-set teacher_id to current user if they are a teacher
       setFormData((prev) => ({ ...prev, teacher_id: profile.id }))
@@ -101,6 +102,12 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
   ) => {
     const { name, value } = e.target
     setFormData((prev) => ({ ...prev, [name]: value }))
+    if (name === 'gurukul_id') {
+      const currentCourse = courses.find((c) => c.id === selectedCourseId)
+      if (currentCourse && currentCourse.gurukul_id !== value) {
+        setSelectedCourseId('')
+      }
+    }
     // Clear error when user starts typing
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }))
@@ -178,16 +185,18 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
         savedBatch = await createBatch(batchData)
       }
 
-      // If this is a course-based batch, automatically assign the course
-      if (assignmentType === 'course' && selectedCourseId && savedBatch) {
-        await assignCourseToBatch(savedBatch.id, selectedCourseId, profile.id)
+      // Assign selected course to batch (works for both course-based and gurukul-based batches)
+      if (selectedCourseId && savedBatch) {
+        await assignCourseToBatch(savedBatch.id, selectedCourseId, profile.id).catch((err) => {
+          console.warn('Course assignment note:', err)
+        })
       }
 
       // If active/in_progress batch has start/end date, timing, teacher, and course,
       // auto-generate weekly recurring course_schedules on start_date's day of week
       // until end_date when no schedules exist yet for this batch.
       const resolvedCourseId =
-        (assignmentType === 'course' ? selectedCourseId : '') ||
+        selectedCourseId ||
         savedBatch?.course?.id ||
         savedBatch?.course_id ||
         batch?.course?.id ||
@@ -289,27 +298,54 @@ const BatchModal: React.FC<BatchModalProps> = ({ batch, gurukuls, onClose, onSuc
             </div>
 
             {assignmentType === 'gurukul' ? (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Gurukul *</label>
-                <select
-                  name="gurukul_id"
-                  value={formData.gurukul_id}
-                  onChange={handleInputChange}
-                  className={`w-full px-2.5 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 ${
-                    errors.gurukul_id ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                >
-                  <option value="">Select a gurukul</option>
-                  {gurukuls.map((gurukul) => (
-                    <option key={gurukul.id} value={gurukul.id}>
-                      {gurukul.name}
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Gurukul *</label>
+                  <select
+                    name="gurukul_id"
+                    value={formData.gurukul_id}
+                    onChange={handleInputChange}
+                    className={`w-full px-2.5 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 ${
+                      errors.gurukul_id ? 'border-red-500' : 'border-gray-300'
+                    }`}
+                  >
+                    <option value="">Select a gurukul</option>
+                    {gurukuls.map((gurukul) => (
+                      <option key={gurukul.id} value={gurukul.id}>
+                        {gurukul.name}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.gurukul_id && (
+                    <p className="text-red-500 text-sm mt-1">{errors.gurukul_id}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Course (Optional)
+                  </label>
+                  <select
+                    value={selectedCourseId}
+                    onChange={(e) => setSelectedCourseId(e.target.value)}
+                    disabled={!formData.gurukul_id}
+                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:bg-gray-100 disabled:text-gray-400"
+                  >
+                    <option value="">
+                      {formData.gurukul_id
+                        ? 'Select a course (optional)'
+                        : 'Select a gurukul first'}
                     </option>
-                  ))}
-                </select>
-                {errors.gurukul_id && (
-                  <p className="text-red-500 text-sm mt-1">{errors.gurukul_id}</p>
-                )}
-              </div>
+                    {courses
+                      .filter((c) => !formData.gurukul_id || c.gurukul_id === formData.gurukul_id)
+                      .map((course) => (
+                        <option key={course.id} value={course.id}>
+                          {course.title}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </>
             ) : (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Course *</label>

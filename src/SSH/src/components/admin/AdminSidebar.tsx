@@ -82,6 +82,12 @@ const navigationCategories: NavCategory[] = [
         permission: { resource: 'users', action: 'read' },
         adminOnly: true,
       },
+      {
+        name: 'Members',
+        href: '/admin/members',
+        icon: UsersIcon,
+        permission: { resource: 'members', action: 'manage' },
+      },
     ],
   },
   {
@@ -204,6 +210,18 @@ const navigationCategories: NavCategory[] = [
         permission: { resource: 'payment', action: 'read' },
         adminOnly: true, // Only admin and super_admin can manage payments
       },
+      {
+        name: 'Donations & Receipts',
+        href: '/admin/donations',
+        icon: DocumentDuplicateIcon,
+        permission: { resource: 'receipts', action: 'manage' },
+      },
+      {
+        name: 'Financial Dashboard',
+        href: '/admin/finance',
+        icon: ChartBarIcon,
+        permission: { resource: 'finance', action: 'read' },
+      },
     ],
   },
   {
@@ -222,6 +240,12 @@ const navigationCategories: NavCategory[] = [
         href: '/admin/reports',
         icon: DocumentChartBarIcon,
         permission: { resource: 'analytics', action: 'read' },
+      },
+      {
+        name: 'Course Executive View',
+        href: '/admin/courses-overview',
+        icon: AcademicCapIcon,
+        permission: { resource: 'course_executive', action: 'read' },
       },
     ],
   },

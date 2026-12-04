@@ -232,6 +232,42 @@ export const DEFAULT_FEATURE_CATALOG: FeatureCatalogItem[] = [
     category: 'Admin & Finance',
     defaultRoles: ['teacher', 'teacher_admin', 'business_admin', 'admin'],
   },
+  {
+    feature_key: 'member_management',
+    name: 'Member Management (EYGI/MEM)',
+    description: 'Member directory, automated EYGI/MEM/YYYY/MM IDs, and membership dues tracking',
+    resource: 'members',
+    action: 'manage',
+    category: 'Admin & Finance',
+    defaultRoles: ['business_admin', 'admin'],
+  },
+  {
+    feature_key: 'donation_receipt_management',
+    name: 'Donations & Receipt Generation',
+    description: 'Membership & one-off donation receipts, dynamic template editor, PDF & email delivery',
+    resource: 'receipts',
+    action: 'manage',
+    category: 'Admin & Finance',
+    defaultRoles: ['business_admin', 'admin'],
+  },
+  {
+    feature_key: 'financial_dashboard',
+    name: 'Financial Dashboard & Audit Reporting',
+    description: 'Board-ready executive financial summary, net health, and CSV/PDF audit logs',
+    resource: 'finance',
+    action: 'read',
+    category: 'Admin & Finance',
+    defaultRoles: ['business_admin', 'admin'],
+  },
+  {
+    feature_key: 'enterprise_course_dashboard',
+    name: 'Enterprise Course Executive View',
+    description: 'Full-picture course snapshot & batch drill-down (attendance, classes, enrollments)',
+    resource: 'course_executive',
+    action: 'read',
+    category: 'Admin & Finance',
+    defaultRoles: ['teacher_admin', 'business_admin', 'admin'],
+  },
 ]
 
 export interface FeatureFlagEvaluationInput {

@@ -608,3 +608,32 @@ When any test fails, document the failure using this standard format in agent ou
   - `cd src/SSH && npx eslint ...`: **PASS** (0 errors, 0 warnings across all 13 new/modified files).
   - `cd src/SSH && npm run test -- --run`: **PASS** (9 test files, 27 tests passed, including 3 new tests in [modules4_6_7.test.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/__tests__/modules4_6_7.test.ts)).
   - `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.48s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 `/ssh-app/schedule` Calendar Course Tile Styling Verification (Dec 4, 2026)
+
+#### TC-SSH-SCHED-TILE-01: Thicker Course Title Font & Multi-Color Course Tiles
+- **Target**: [MasterCalendarView.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/schedule/MasterCalendarView.tsx), [MasterCalendarView.test.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/schedule/__tests__/MasterCalendarView.test.tsx)
+- **Checks**:
+  - Course title renders with `font-extrabold text-[13px] tracking-tight`.
+  - Different courses receive distinct gradient + left-accent-border themes from `COURSE_TILE_THEMES`, while `Cancelled` and conflict sessions preserve their respective gray and red semantic styles.
+- **Execution Result (Dec 4, 2026)**:
+  - `cd src/SSH && npm run test -- --run`: **PASS** (10 test files, 28 tests passed, including [MasterCalendarView.test.tsx](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/components/schedule/__tests__/MasterCalendarView.test.tsx)).
+  - `cd src/SSH && npx eslint src/components/schedule/MasterCalendarView.tsx src/components/schedule/__tests__/MasterCalendarView.test.tsx`: **PASS** (0 errors, 0 warnings).
+  - `cd src/SSH && npm run build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 7.15s and synced to `public/ssh-app/`).
+
+---
+
+### 📋 Member Management, Donations & Receipts, Financial Dashboard & Enterprise Course Executive View Verification (Dec 4, 2026)
+
+#### TC-SSH-FIN-01: Member ID Generation (`EYGI/MEM/YYYY/MM/[Increment]`), Receipt Numbering & Template Defaults
+- **Target**: [members.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/members.ts), [receipts.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/api/receipts.ts), [membersAndReceipts.test.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/__tests__/membersAndReceipts.test.ts)
+- **Checks**:
+  - `formatMemberNumber` and `generateNextMemberNumber` produce `EYGI/MEM/YYYY/MM/[Increment]` and increment from existing rows in the same `YYYY/MM` prefix.
+  - `generateNextReceiptNumber` increments `EYGI/REC/YYYY/MM/XXXX` (4-digit zero-padded) and `DEFAULT_RECEIPT_TEMPLATE_DATA` provides complete template defaults.
+- **Execution Result (Dec 4, 2026)**:
+  - `cd src/SSH && npx eslint src/lib/api/receipts.ts src/lib/pdf/receiptGenerator.ts src/components/admin/ReceiptTemplateEditorModal.tsx src/components/admin/DonationReceiptManagement.tsx src/lib/__tests__/membersAndReceipts.test.ts`: **PASS** (0 errors, 0 warnings).
+  - `cd src/SSH && npm run test -- --run`: **PASS** (11 test files, 32 tests passed, including [membersAndReceipts.test.ts](file:///Users/prashant/Documents/Application%20directory/eyogi-main/src/SSH/src/lib/__tests__/membersAndReceipts.test.ts)).
+  - `cd src/SSH && npm run build && cd ../.. && node copy-ssh-files.js`: **PASS** (built in 6.23s and synced to `public/ssh-app/`).
+- **Documentation Sync (Dec 4, 2026)**: Updated [Phase 2 PRD.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Phase%202%20PRD.md) and [Phase 2 Implementation Plan.md](file:///Users/prashant/Documents/Application%20directory/eyogi-main/Phase%202%20Implementation%20Plan.md) separating Dec 4 Enterprise Ops & Finance into **Module 13** (`TC-SSH-FIN-01`), distinct from pending Module 1 (eYogi Public Portal Redesign) and Module 2 (Automated SumUp/Stripe Public Donation Checkout).
