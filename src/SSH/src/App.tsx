@@ -99,8 +99,10 @@ function App() {
     'signin',
   )
 
-  // Check if current path is admin route
+  // Check if current path uses the admin sidebar shell
   const isAdminRoute = location.pathname.startsWith('/admin')
+  const isTeacherAdminRoute = location.pathname.startsWith('/dashboard/teacher_admin')
+  const isPortalShellRoute = isAdminRoute || isTeacherAdminRoute
   const isDashboardRoute = location.pathname.startsWith('/dashboard')
 
   // Load cache testing utilities in PRODUCTION only
@@ -125,11 +127,11 @@ function App() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-orange-50 via-white to-red-50">
       {/* Page Tracker - tracks page views for analytics */}
-      {!isAdminRoute && <PageTracker />}
-      {/* Only show GlossyHeader for non-admin routes */}
-      {!isAdminRoute && <GlossyHeader onOpenAuthModal={openAuthModal} />}
-      {/* Main content with top padding only for non-admin routes */}
-      <main className={isAdminRoute ? '' : 'pt-28 lg:pt-32'}>
+      {!isPortalShellRoute && <PageTracker />}
+      {/* Only show GlossyHeader for non-admin/non-teacher-admin shell routes */}
+      {!isPortalShellRoute && <GlossyHeader onOpenAuthModal={openAuthModal} />}
+      {/* Main content with top padding only for non-admin shell routes */}
+      <main className={isPortalShellRoute ? '' : 'pt-28 lg:pt-32'}>
         <Suspense fallback={<LoadingFallback />}>
           <Routes>
             {/* SSH Website Pages */}
@@ -450,7 +452,7 @@ function App() {
         </Suspense>
       </main>
       {/* Footer for non-dashboard pages */}
-      {!isAdminRoute && !location.pathname.startsWith('/dashboard') && <Footer />}
+      {!isPortalShellRoute && !location.pathname.startsWith('/dashboard') && <Footer />}
       <Toaster
         position="top-right"
         toastOptions={{
