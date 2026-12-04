@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useWebsiteAuth } from '../../../contexts/WebsiteAuthContext'
@@ -198,11 +198,31 @@ interface StatCard {
 }
 export default function ParentsDashboard() {
   const navigate = useNavigate()
+  const { tab: routeTab } = useParams<{ tab?: string }>()
   const { show: showConfirmDialog, Dialog: ConfirmDialogModal } = useConfirmDialog()
   const { user, canAccess } = useWebsiteAuth()
-  const [activeTab, setActiveTab] = useState<
-    'home' | 'children' | 'enrollments' | 'progress' | 'attendance' | 'profile' | 'analytics'
-  >('home')
+  const validParentTabs = [
+    'home',
+    'children',
+    'enrollments',
+    'progress',
+    'attendance',
+    'profile',
+    'analytics',
+  ] as const
+  type ParentTab = (typeof validParentTabs)[number]
+  const resolvedParentTab: ParentTab = validParentTabs.includes(routeTab as ParentTab)
+    ? (routeTab as ParentTab)
+    : 'home'
+  const [activeTab, setActiveTab] = useState<ParentTab>(resolvedParentTab)
+
+  useEffect(() => {
+    if (routeTab && validParentTabs.includes(routeTab as ParentTab)) {
+      setActiveTab(routeTab as ParentTab)
+    } else if (!routeTab) {
+      setActiveTab('home')
+    }
+  }, [routeTab])
   const [children, setChildren] = useState<Child[]>([])
   const [courses, setCourses] = useState<AvailableCourse[]>([])
   const [coursesLoading, setCoursesLoading] = useState(false)
@@ -1040,16 +1060,9 @@ export default function ParentsDashboard() {
                       whileHover={{ scale: 1.05, y: -2 }}
                       whileTap={{ scale: 0.95 }}
                       onClick={() => {
-                        setActiveTab(
-                          tab.id as
-                            | 'home'
-                            | 'children'
-                            | 'enrollments'
-                            | 'progress'
-                            | 'attendance'
-                            | 'profile'
-                            | 'analytics',
-                        )
+                        const nextTab = tab.id as ParentTab
+                        setActiveTab(nextTab)
+                        navigate(nextTab === 'home' ? '/dashboard/parent' : `/dashboard/parent/${nextTab}`)
                         // Scroll to top of page
                         window.scrollTo({ top: 0, behavior: 'smooth' })
                       }}

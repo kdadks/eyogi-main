@@ -209,6 +209,14 @@ function App() {
               }
             />
             <Route
+              path="/dashboard/teacher/:tab"
+              element={
+                <ProtectedRoute requiredRole="teacher">
+                  <TeacherDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/dashboard/teacher/students"
               element={
                 <ProtectedRoute requiredRole="teacher">
@@ -234,6 +242,14 @@ function App() {
             />
             <Route
               path="/dashboard/parent"
+              element={
+                <ProtectedRoute requiredRole="parent">
+                  <ParentsDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/parent/:tab"
               element={
                 <ProtectedRoute requiredRole="parent">
                   <ParentsDashboard />

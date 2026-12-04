@@ -1,7 +1,7 @@
 'use client'
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Menu, X, LogOut, User, Home } from 'lucide-react'
+import { Menu, X, LogOut, User, Home, ChevronDown } from 'lucide-react'
 import * as LucideIcons from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button } from '../ui/Button'
@@ -28,6 +28,10 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [navLinks, setNavLinks] = useState<NavLink[]>([])
   const [loading, setLoading] = useState(true)
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [maxVisibleItems, setMaxVisibleItems] = useState(6)
+  const navContainerRef = useRef<HTMLElement>(null)
+  const moreMenuRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   // Get website auth & permission contexts
@@ -41,6 +45,46 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   }
 
   // Load header menu items from database
+  useEffect(() => {
+    setMoreMenuOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setMoreMenuOpen(false)
+      }
+    }
+    if (moreMenuOpen) {
+      document.addEventListener('mousedown', handleOutsideClick)
+    }
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [moreMenuOpen])
+
+  useEffect(() => {
+    const el = navContainerRef.current
+    if (!el) return
+
+    const updateCapacity = (width: number) => {
+      if (width <= 0) return
+      // Reserve space for '← eYogi Gurukul' pill and optional 'More' pill
+      const estimated = Math.max(3, Math.min(7, Math.floor((width - 210) / 115)))
+      setMaxVisibleItems(estimated)
+    }
+
+    updateCapacity(el.clientWidth)
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          updateCapacity(entry.contentRect.width)
+        }
+      })
+      observer.observe(el)
+      return () => observer.disconnect()
+    }
+    return undefined
+  }, [navLinks.length])
+
   useEffect(() => {
     const loadHeaderMenu = async () => {
       try {
@@ -102,6 +146,46 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   }, [isMenuVisible])
 
   useEffect(() => {
+    setMoreMenuOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setMoreMenuOpen(false)
+      }
+    }
+    if (moreMenuOpen) {
+      document.addEventListener('mousedown', handleOutsideClick)
+    }
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [moreMenuOpen])
+
+  useEffect(() => {
+    const el = navContainerRef.current
+    if (!el) return
+
+    const updateCapacity = (width: number) => {
+      if (width <= 0) return
+      // Reserve space for '← eYogi Gurukul' pill and optional 'More' pill
+      const estimated = Math.max(3, Math.min(7, Math.floor((width - 210) / 115)))
+      setMaxVisibleItems(estimated)
+    }
+
+    updateCapacity(el.clientWidth)
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          updateCapacity(entry.contentRect.width)
+        }
+      })
+      observer.observe(el)
+      return () => observer.disconnect()
+    }
+    return undefined
+  }, [navLinks.length])
+
+  useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 20)
     }
@@ -110,6 +194,46 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   }, [])
 
   // Close mobile menu when clicking outside
+  useEffect(() => {
+    setMoreMenuOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setMoreMenuOpen(false)
+      }
+    }
+    if (moreMenuOpen) {
+      document.addEventListener('mousedown', handleOutsideClick)
+    }
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [moreMenuOpen])
+
+  useEffect(() => {
+    const el = navContainerRef.current
+    if (!el) return
+
+    const updateCapacity = (width: number) => {
+      if (width <= 0) return
+      // Reserve space for '← eYogi Gurukul' pill and optional 'More' pill
+      const estimated = Math.max(3, Math.min(7, Math.floor((width - 210) / 115)))
+      setMaxVisibleItems(estimated)
+    }
+
+    updateCapacity(el.clientWidth)
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          updateCapacity(entry.contentRect.width)
+        }
+      })
+      observer.observe(el)
+      return () => observer.disconnect()
+    }
+    return undefined
+  }, [navLinks.length])
+
   useEffect(() => {
     const handleClickOutside = (event: Event) => {
       const target = event.target as HTMLElement
@@ -187,7 +311,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   }
   return (
     <motion.header
-      className="fixed top-0 left-0 right-0 z-50 border-b border-white/10"
+      className="fixed top-0 left-0 right-0 z-[100] border-b border-white/10"
       variants={headerVariants}
       animate={isScrolled ? 'scrolled' : 'top'}
       transition={{ duration: 0.3 }}
@@ -197,7 +321,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
         boxShadow: isScrolled ? '0 8px 32px rgba(0, 0, 0, 0.1)' : '0 0 0 rgba(0, 0, 0, 0)',
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-50">
         <div className="flex items-center justify-between gap-3 xl:gap-6 h-16 lg:h-20">
           {/* Logo */}
           <motion.div
@@ -233,56 +357,143 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
           </motion.div>
           {/* Desktop Pill Navigation */}
           <nav
+            ref={navContainerRef}
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center flex-1 justify-center min-w-0 px-2"
+            className="hidden lg:flex items-center flex-1 justify-center min-w-0 px-2 relative z-50"
           >
-            <div className="inline-flex items-center gap-1 max-w-full overflow-x-auto rounded-full bg-white/80 backdrop-blur-md border border-orange-200/70 px-1.5 py-1 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {!loading &&
-                navLinks.map((link) => {
-                  const isActive =
-                    location.pathname === link.href ||
-                    (link.href !== '/' && location.pathname.startsWith(`${link.href}/`))
-                  const IconComponent = link.icon
-                    ? (LucideIcons[
-                        link.icon as keyof typeof LucideIcons
-                      ] as React.ComponentType<{ className?: string }>)
-                    : null
+            {(() => {
+              const hasOverflow = navLinks.length > maxVisibleItems
+              const visibleNavLinks = hasOverflow ? navLinks.slice(0, maxVisibleItems) : navLinks
+              const overflowNavLinks = hasOverflow ? navLinks.slice(maxVisibleItems) : []
+              const isOverflowActive = overflowNavLinks.some(
+                (link) =>
+                  location.pathname === link.href ||
+                  (link.href !== '/' && location.pathname.startsWith(`${link.href}/`)),
+              )
 
-                  return link.external ? (
-                    <a
-                      key={link.name}
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 text-gray-700 hover:text-orange-700 hover:bg-orange-50"
-                    >
-                      {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
-                      <span>{link.name}</span>
-                    </a>
-                  ) : (
-                    <Link
-                      key={link.name}
-                      to={link.href}
-                      className={`px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
-                        isActive
-                          ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
-                          : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
-                      }`}
-                    >
-                      {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
-                      <span>{link.name}</span>
-                    </Link>
-                  )
-                })}
-              {/* Main Site Pill Link */}
-              <a
-                href="/"
-                onClick={() => (window.location.href = '/')}
-                className="ml-0.5 px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center whitespace-nowrap flex-shrink-0 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70"
-              >
-                <span>← eYogi Gurukul</span>
-              </a>
-            </div>
+              return (
+                <div className="inline-flex items-center gap-1 max-w-full rounded-full bg-white/80 backdrop-blur-md border border-orange-200/70 px-1.5 py-1 shadow-sm">
+                  {!loading &&
+                    visibleNavLinks.map((link) => {
+                      const isActive =
+                        location.pathname === link.href ||
+                        (link.href !== '/' && location.pathname.startsWith(`${link.href}/`))
+                      const IconComponent = link.icon
+                        ? (LucideIcons[
+                            link.icon as keyof typeof LucideIcons
+                          ] as React.ComponentType<{ className?: string }>)
+                        : null
+
+                      return link.external ? (
+                        <a
+                          key={link.name}
+                          href={link.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 text-gray-700 hover:text-orange-700 hover:bg-orange-50"
+                        >
+                          {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
+                          <span>{link.name}</span>
+                        </a>
+                      ) : (
+                        <Link
+                          key={link.name}
+                          to={link.href}
+                          className={`px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
+                            isActive
+                              ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
+                              : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
+                          }`}
+                        >
+                          {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
+                          <span>{link.name}</span>
+                        </Link>
+                      )
+                    })}
+
+                  {!loading && overflowNavLinks.length > 0 && (
+                    <div ref={moreMenuRef} className="relative flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setMoreMenuOpen((prev) => !prev)}
+                        aria-expanded={moreMenuOpen}
+                        aria-haspopup="menu"
+                        className={`px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                          isOverflowActive || moreMenuOpen
+                            ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
+                            : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
+                        }`}
+                      >
+                        <span>More</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            moreMenuOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {moreMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute right-0 top-full mt-2 min-w-[200px] rounded-2xl bg-white/95 backdrop-blur-xl border border-orange-200/80 shadow-xl py-1.5 z-[120]"
+                        >
+                          {overflowNavLinks.map((link) => {
+                            const isActive =
+                              location.pathname === link.href ||
+                              (link.href !== '/' &&
+                                location.pathname.startsWith(`${link.href}/`))
+                            const IconComponent = link.icon
+                              ? (LucideIcons[
+                                  link.icon as keyof typeof LucideIcons
+                                ] as React.ComponentType<{ className?: string }>)
+                              : null
+
+                            return link.external ? (
+                              <a
+                                key={link.name}
+                                href={link.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                role="menuitem"
+                                onClick={() => setMoreMenuOpen(false)}
+                                className="flex items-center gap-2 px-4 py-2 text-xs xl:text-sm font-medium text-gray-700 hover:text-orange-700 hover:bg-orange-50 transition-colors"
+                              >
+                                {IconComponent && <IconComponent className="w-4 h-4" />}
+                                <span>{link.name}</span>
+                              </a>
+                            ) : (
+                              <Link
+                                key={link.name}
+                                to={link.href}
+                                role="menuitem"
+                                onClick={() => setMoreMenuOpen(false)}
+                                className={`flex items-center gap-2 px-4 py-2 text-xs xl:text-sm font-medium transition-colors ${
+                                  isActive
+                                    ? 'text-orange-700 bg-orange-50 font-semibold'
+                                    : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
+                                }`}
+                              >
+                                {IconComponent && <IconComponent className="w-4 h-4" />}
+                                <span>{link.name}</span>
+                              </Link>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Main Site Pill Link */}
+                  <a
+                    href="/"
+                    onClick={() => (window.location.href = '/')}
+                    className="ml-0.5 px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center whitespace-nowrap flex-shrink-0 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70"
+                  >
+                    <span>← eYogi Gurukul</span>
+                  </a>
+                </div>
+              )
+            })()}
           </nav>
           {/* Right side - Auth & CTA */}
           <div className="flex items-center gap-3 flex-shrink-0">
@@ -547,7 +758,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
       </div>
 
       {/* Ticker - appears below header on all pages */}
-      <div className="fixed top-16 lg:top-20 left-0 right-0 z-40">
+      <div className="fixed top-16 lg:top-20 left-0 right-0 z-10">
         <RollingText text="🕉️ University - Spirituality and Science of Hinduism - Discover Ancient Wisdom Through Modern Learning 🕉️" />
       </div>
     </motion.header>

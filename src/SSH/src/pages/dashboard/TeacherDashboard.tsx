@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
@@ -192,16 +192,32 @@ export default function TeacherDashboard() {
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
   const [savingCourse, setSavingCourse] = useState(false)
   const [slugError, setSlugError] = useState<string>('')
-  const [activeView, setActiveView] = useState<
-    | 'overview'
-    | 'courses'
-    | 'students'
-    | 'certificates'
-    | 'batches'
-    | 'analytics'
-    | 'attendance'
-    | 'settings'
-  >('overview')
+  const { tab: routeTab } = useParams<{ tab?: string }>()
+  const navigate = useNavigate()
+  const validTabs = [
+    'overview',
+    'courses',
+    'students',
+    'certificates',
+    'batches',
+    'analytics',
+    'attendance',
+    'settings',
+  ] as const
+  type TeacherTab = (typeof validTabs)[number]
+  const resolvedRouteTab: TeacherTab = validTabs.includes(routeTab as TeacherTab)
+    ? (routeTab as TeacherTab)
+    : 'overview'
+
+  const [activeView, setActiveView] = useState<TeacherTab>(resolvedRouteTab)
+
+  useEffect(() => {
+    if (routeTab && validTabs.includes(routeTab as TeacherTab)) {
+      setActiveView(routeTab as TeacherTab)
+    } else if (!routeTab) {
+      setActiveView('overview')
+    }
+  }, [routeTab])
   const [activeStudentsView, setActiveStudentsView] = useState<'registered' | 'enrolled'>(
     'registered',
   )
@@ -2089,17 +2105,9 @@ export default function TeacherDashboard() {
                       whileHover={{ scale: 1.05, y: -2 }}
                       whileTap={{ scale: 0.95 }}
                       onClick={() => {
-                        setActiveView(
-                          tab.id as
-                            | 'overview'
-                            | 'courses'
-                            | 'students'
-                            | 'certificates'
-                            | 'batches'
-                            | 'analytics'
-                            | 'attendance'
-                            | 'settings',
-                        )
+                        const nextTab = tab.id as TeacherTab
+                        setActiveView(nextTab)
+                        navigate(nextTab === 'overview' ? '/dashboard/teacher' : `/dashboard/teacher/${nextTab}`)
                         // Scroll to top of page
                         window.scrollTo({ top: 0, behavior: 'smooth' })
                       }}

@@ -441,7 +441,7 @@ const TeacherAdminSuiteContent: React.FC = () => {
 
         {/* Sidebar Footer: Role Switcher & Sign Out */}
         <div className="flex-shrink-0 p-4 border-t border-gray-200 space-y-2">
-          <RoleSwitcherDropdown />
+          <RoleSwitcherDropdown variant="sidebar" />
           {user && (
             <div className="text-xs text-gray-500 truncate px-2">
               {user.email}
