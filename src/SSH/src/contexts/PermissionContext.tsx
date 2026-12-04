@@ -133,6 +133,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
   const multiRole = useOptionalMultiRole()
   const [isLoading, setIsLoading] = useState(true)
   const [featureFlags, setFeatureFlags] = useState<Record<string, FeatureFlagRecord>>({})
+  const [registeredFeatureKeys, setRegisteredFeatureKeys] = useState<Set<string>>(new Set())
   const [featureFlagsLoaded, setFeatureFlagsLoaded] = useState(false)
 
   useEffect(() => {
@@ -157,10 +158,25 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
 
   const refreshFeatureFlags = useCallback(async () => {
     try {
-      const { data, error } = await supabaseAdmin
-        .from('role_permissions')
-        .select('role, is_enabled, menu_visible, visible_from, permissions(feature_key, resource, action)')
-        .eq('role', activeRole)
+      const [{ data, error }, { data: allPerms }] = await Promise.all([
+        supabaseAdmin
+          .from('role_permissions')
+          .select('role, is_enabled, menu_visible, visible_from, permissions(feature_key, resource, action)')
+          .eq('role', activeRole),
+        supabaseAdmin
+          .from('permissions')
+          .select('feature_key, resource, action')
+          .eq('is_active', true),
+      ])
+
+      if (allPerms) {
+        const keys = new Set<string>()
+        allPerms.forEach((p: { feature_key?: string; resource?: string; action?: string }) => {
+          if (p.feature_key) keys.add(p.feature_key)
+          if (p.resource && p.action) keys.add(`${p.resource}.${p.action}`)
+        })
+        setRegisteredFeatureKeys(keys)
+      }
 
       if (error) {
         // Gracefully fall back if migration hasn't been applied yet
@@ -246,20 +262,24 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
     (featureKey: string): boolean => {
       if (isSuperAdmin) return true
       const flag = featureFlags[featureKey]
-      // If no explicit override exists in DB, allow by default so existing features remain working
-      if (!flag) return true
+      // If feature is registered in permissions DB but no row is granted for activeRole, deny access
+      if (!flag) {
+        return !registeredFeatureKeys.has(featureKey)
+      }
       return isFeatureActive(flag)
     },
-    [featureFlags, isSuperAdmin],
+    [featureFlags, registeredFeatureKeys, isSuperAdmin],
   )
   const isMenuVisible = useCallback(
     (featureKey: string): boolean => {
       if (isSuperAdmin) return true
       const flag = featureFlags[featureKey]
-      if (!flag) return true
+      if (!flag) {
+        return !registeredFeatureKeys.has(featureKey)
+      }
       return isFeatureActive(flag) && flag.menu_visible !== false
     },
-    [featureFlags, isSuperAdmin],
+    [featureFlags, registeredFeatureKeys, isSuperAdmin],
   )
   const value: PermissionContextType = {
     canAccess,
