@@ -18,6 +18,7 @@ import { getTeacherCourseAssignments } from '../../lib/api/courseAssignments'
 import { uploadFilesToUploadThing, deleteFromUploadThing } from '../../lib/storage-client'
 import { deleteMediaFile } from '../../lib/api/media'
 import type { Database } from '../../types/database'
+import { sanitizeHtml } from '../../utils/sanitize'
 import type { Course, CourseAssignment } from '../../types'
 import type { ComplianceStats, ComplianceChecklistItem } from '../../types/compliance'
 import { Card, CardContent, CardHeader } from '../ui/Card'
@@ -551,7 +552,7 @@ export default function TeacherDetailView() {
                         <h4 className="font-medium text-gray-900 text-sm">{course.title}</h4>
                         <div
                           className="text-sm text-gray-600 mt-1 line-clamp-2 prose prose-sm max-w-none"
-                          dangerouslySetInnerHTML={{ __html: course.description || '' }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(course.description || '') }}
                         />
                         <div className="flex items-center gap-4 mt-2">
                           <Badge className="bg-blue-100 text-blue-800 text-xs">

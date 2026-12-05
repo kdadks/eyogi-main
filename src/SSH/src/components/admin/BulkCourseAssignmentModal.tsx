@@ -8,6 +8,7 @@ import { assignCourseToTeacher } from '../../lib/api/courseAssignments'
 import type { Course, Gurukul } from '../../types'
 import toast from 'react-hot-toast'
 import { useSupabaseAuth } from '../../hooks/useSupabaseAuth'
+import { sanitizeHtml } from '../../utils/sanitize'
 
 interface BulkCourseAssignmentModalProps {
   teacherIds: string[]
@@ -274,7 +275,7 @@ const BulkCourseAssignmentModal: React.FC<BulkCourseAssignmentModalProps> = ({
                         {course.description && (
                           <div
                             className="text-sm text-gray-500 ml-6 mt-1 line-clamp-2 prose prose-sm max-w-none"
-                            dangerouslySetInnerHTML={{ __html: course.description }}
+                            dangerouslySetInnerHTML={{ __html: sanitizeHtml(course.description) }}
                           />
                         )}
                         {course.teacher && (

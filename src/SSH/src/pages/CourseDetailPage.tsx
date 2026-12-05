@@ -43,7 +43,7 @@ function parseLearningOutcomes(outcomes: string[]): Array<{ content: string; isH
     if (trimmed.includes('<')) {
       // Create a temporary div to parse HTML
       const tempDiv = document.createElement('div')
-      tempDiv.innerHTML = trimmed
+      tempDiv.innerHTML = sanitizeHtml(trimmed)
 
       // Extract content from list items if present
       const listItems = tempDiv.querySelectorAll('li')

@@ -18,6 +18,7 @@ import { getPublicLiveSchedule } from '../lib/api/schedules'
 import { getPageSettings, type PageSettings } from '../lib/api/pageSettings'
 import { supabaseAdmin } from '../lib/supabase'
 import FeatureGate from '../components/common/FeatureGate'
+import { sanitizeHtml } from '../utils/sanitize'
 import MasterCalendarView from '../components/schedule/MasterCalendarView'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -45,7 +46,7 @@ function extractLearningOutcomeSnippets(outcomes?: string[] | null): string[] {
     if (!trimmed) return
     if (trimmed.includes('<')) {
       const div = document.createElement('div')
-      div.innerHTML = trimmed
+      div.innerHTML = sanitizeHtml(trimmed)
       const lis = div.querySelectorAll('li')
       if (lis.length > 0) {
         lis.forEach((li) => {
@@ -209,6 +210,8 @@ const PublicScheduleContent: React.FC = () => {
       duration_minutes: e.duration_minutes ?? undefined,
       status: e.status as CourseSchedule['status'],
       room_or_zoom_link: e.room_or_zoom_link,
+      created_at: e.schedule_date,
+      updated_at: e.schedule_date,
       course: {
         id: e.course_id,
         title: e.course_title,

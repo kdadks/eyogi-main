@@ -11,7 +11,6 @@ import RollingText from '../ui/RollingText'
 import logoImage from '/Images/SSH_Logo.png'
 import fallbackLogo from '/Images/Logo.png'
 import { getMenuItemsFromDB } from '../../lib/api/menus'
-import { supabaseAdmin } from '../../lib/supabase'
 
 interface NavLink {
   name: string
@@ -50,7 +49,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   const navigate = useNavigate()
   // Get website auth & permission contexts
   const { user: websiteUser, signOut: websiteSignOut } = useWebsiteAuth()
-  const { isMenuVisible, featureFlagsLoaded } = usePermissions()
+  const { isPublicMenuVisible, featureFlagsLoaded } = usePermissions()
 
   // Handle logout with navigation to home page
   const handleSignOut = async () => {
@@ -76,59 +75,10 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   }, [moreMenuOpen])
 
   useEffect(() => {
+    if (!featureFlagsLoaded) return
+
     const loadHeaderMenu = async () => {
       try {
-        // Evaluate public header feature visibility consistently across all portals
-        const [{ data: publicRolePerms, error: publicPermsError }, { data: allRegisteredPerms }] =
-          await Promise.all([
-            supabaseAdmin
-              .from('role_permissions')
-              .select('is_enabled, menu_visible, visible_from, permissions(feature_key)')
-              .eq('role', 'public'),
-            supabaseAdmin.from('permissions').select('feature_key').eq('is_active', true),
-          ])
-
-        const registeredKeys = new Set<string>(
-          (allRegisteredPerms || [])
-            .map((p: { feature_key?: string | null }) => p.feature_key)
-            .filter((k): k is string => Boolean(k)),
-        )
-        const publicFlagMap = new Map<
-          string,
-          { is_enabled?: boolean; menu_visible?: boolean; visible_from?: string | null }
-        >()
-        ;(publicRolePerms || []).forEach(
-          (row: {
-            is_enabled?: boolean
-            menu_visible?: boolean
-            visible_from?: string | null
-            permissions?:
-              | { feature_key?: string | null }
-              | Array<{ feature_key?: string | null }>
-              | null
-          }) => {
-            const perm = Array.isArray(row.permissions) ? row.permissions[0] : row.permissions
-            if (perm?.feature_key) {
-              publicFlagMap.set(perm.feature_key, {
-                is_enabled: row.is_enabled ?? true,
-                menu_visible: row.menu_visible ?? true,
-                visible_from: row.visible_from ?? null,
-              })
-            }
-          },
-        )
-
-        const isPublicHeaderFeatureVisible = (featureKey: string): boolean => {
-          const flag = publicFlagMap.get(featureKey)
-          if (!flag) {
-            if (publicPermsError || !publicRolePerms) return false
-            return registeredKeys.size > 0 && !registeredKeys.has(featureKey)
-          }
-          const visibleFromReached =
-            !flag.visible_from || new Date(flag.visible_from).getTime() <= Date.now()
-          return flag.is_enabled !== false && flag.menu_visible !== false && visibleFromReached
-        }
-
         // Fetch parent header items
         const parentItems = await getMenuItemsFromDB('header')
 
@@ -203,7 +153,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
           .filter((item) => {
             const path = normalizeNavPath(item.href)
             if (path === '/schedule' || path.startsWith('/schedule/')) {
-              return isPublicHeaderFeatureVisible('live_course_schedule')
+              return isPublicMenuVisible('live_course_schedule')
             }
             if (
               path === '/gurus' ||
@@ -212,13 +162,13 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
               item.name.trim().toLowerCase() === 'gurus' ||
               item.name.trim().toLowerCase() === 'guru'
             ) {
-              return isPublicHeaderFeatureVisible('public_guru_directory')
+              return isPublicMenuVisible('public_guru_directory')
             }
             return true
           })
 
         // Surface Live Schedule link if enabled and not explicitly managed/disabled in dynamic_menus
-        if (isPublicHeaderFeatureVisible('live_course_schedule') && !hasScheduleRow) {
+        if (isPublicMenuVisible('live_course_schedule') && !hasScheduleRow) {
           menuItems.push({
             name: 'Live Schedule',
             href: '/schedule',
@@ -226,7 +176,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
         }
 
         // Surface Public Guru Directory link if enabled and not explicitly managed/disabled in dynamic_menus
-        if (isPublicHeaderFeatureVisible('public_guru_directory') && !hasGurusRow) {
+        if (isPublicMenuVisible('public_guru_directory') && !hasGurusRow) {
           menuItems.push({
             name: 'Gurus',
             href: '/gurus',
@@ -242,7 +192,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
     }
 
     loadHeaderMenu()
-  }, [isMenuVisible, featureFlagsLoaded])
+  }, [isPublicMenuVisible, featureFlagsLoaded])
 
   useEffect(() => {
     setMoreMenuOpen(false)

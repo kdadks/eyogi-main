@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import { useSupabaseAuth as useAuth } from '../hooks/useSupabaseAuth'
+import { useWebsiteAuth } from './WebsiteAuthContext'
 import { useOptionalMultiRole } from './MultiRoleContext'
 import { supabaseAdmin } from '../lib/supabase'
-import { isFeatureActive } from '../lib/featureFlags'
+import { DEFAULT_FEATURE_CATALOG, isFeatureActive } from '../lib/featureFlags'
 
 interface FeatureFlagRecord {
   is_enabled: boolean
@@ -16,6 +17,7 @@ interface PermissionContextType {
   getUserPermissions: () => string[]
   isFeatureEnabled: (featureKey: string) => boolean
   isMenuVisible: (featureKey: string) => boolean
+  isPublicMenuVisible: (featureKey: string) => boolean
   isSuperAdmin: boolean
   featureFlagsLoaded: boolean
   refreshFeatureFlags: () => Promise<void>
@@ -130,9 +132,11 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
 }
 export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children }) => {
   const { user, profile, loading: authLoading } = useAuth()
+  const { user: websiteUser } = useWebsiteAuth()
   const multiRole = useOptionalMultiRole()
   const [isLoading, setIsLoading] = useState(true)
   const [featureFlags, setFeatureFlags] = useState<Record<string, FeatureFlagRecord>>({})
+  const [publicFeatureFlags, setPublicFeatureFlags] = useState<Record<string, FeatureFlagRecord>>({})
   const [registeredFeatureKeys, setRegisteredFeatureKeys] = useState<Set<string>>(new Set())
   const [featureFlagsLoaded, setFeatureFlagsLoaded] = useState(false)
 
@@ -144,73 +148,215 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
     if (multiRole?.activeRole) {
       return multiRole.activeRole
     }
+    if (profile?.role) {
+      return profile.role
+    }
+    if (websiteUser?.role) {
+      return websiteUser.role
+    }
     if (user && !profile) {
       return 'super_admin'
     }
-    if (!user && !profile) {
-      return 'public'
-    }
-    return profile?.role || 'public'
-  }, [multiRole?.activeRole, user, profile])
+    return 'public'
+  }, [multiRole?.activeRole, user, profile, websiteUser])
 
   const activeRole = getUserRole()
   const isSuperAdmin = activeRole === 'super_admin'
 
-  const refreshFeatureFlags = useCallback(async () => {
-    try {
-      const [{ data, error }, { data: allPerms }] = await Promise.all([
-        supabaseAdmin
-          .from('role_permissions')
-          .select('role, is_enabled, menu_visible, visible_from, permissions(feature_key, resource, action)')
-          .eq('role', activeRole),
-        supabaseAdmin
-          .from('permissions')
-          .select('feature_key, resource, action')
-          .eq('is_active', true),
-      ])
-
-      if (allPerms) {
-        const keys = new Set<string>()
-        allPerms.forEach((p: { feature_key?: string; resource?: string; action?: string }) => {
-          if (p.feature_key) keys.add(p.feature_key)
-          if (p.resource && p.action) keys.add(`${p.resource}.${p.action}`)
-        })
-        setRegisteredFeatureKeys(keys)
+  const buildFeatureFlagMap = (
+    rows: Array<{
+      permission_id?: string
+      is_enabled?: boolean
+      menu_visible?: boolean
+      visible_from?: string | null
+    }> | null,
+    permById: Map<string, { feature_key?: string | null; resource?: string; action?: string }>,
+    catalogKeyByResourceAction: Map<string, string>,
+  ): Record<string, FeatureFlagRecord> => {
+    const map: Record<string, FeatureFlagRecord> = {}
+    ;(rows || []).forEach((row) => {
+      if (!row.permission_id) return
+      const perm = permById.get(row.permission_id)
+      if (!perm) return
+      const record: FeatureFlagRecord = {
+        is_enabled: row.is_enabled ?? true,
+        menu_visible: row.menu_visible ?? true,
+        visible_from: row.visible_from ?? null,
       }
-
-      if (error) {
-        // Gracefully fall back if migration hasn't been applied yet
-        setFeatureFlagsLoaded(true)
-        return
+      const resAction =
+        perm.resource && perm.action ? `${perm.resource.toLowerCase()}.${perm.action}` : ''
+      const resolvedFeatureKey =
+        perm.feature_key || (resAction ? catalogKeyByResourceAction.get(resAction) : undefined)
+      if (resolvedFeatureKey) {
+        map[resolvedFeatureKey] = record
       }
+      if (resAction) {
+        map[resAction] = record
+      }
+    })
+    return map
+  }
 
-      const map: Record<string, FeatureFlagRecord> = {}
-      ;(data || []).forEach(
-        (row: {
+  const fetchAllPermissions = async () => {
+    const primary = await supabaseAdmin
+      .from('permissions')
+      .select('id, feature_key, resource, action')
+    if (!primary.error && primary.data) {
+      return primary.data as Array<{
+        id: string
+        feature_key?: string | null
+        resource?: string
+        action?: string
+      }>
+    }
+    const fallback = await supabaseAdmin.from('permissions').select('id, resource, action')
+    return (fallback.data || []) as Array<{
+      id: string
+      feature_key?: string | null
+      resource?: string
+      action?: string
+    }>
+  }
+
+  const fetchRolePermissionRows = async (role: string) => {
+    const primary = await supabaseAdmin
+      .from('role_permissions')
+      .select('permission_id, role, is_enabled, menu_visible, visible_from')
+      .eq('role', role)
+    if (!primary.error && primary.data) {
+      return {
+        data: primary.data as Array<{
+          permission_id?: string
           is_enabled?: boolean
           menu_visible?: boolean
           visible_from?: string | null
-          permissions?:
-            | { feature_key?: string; resource?: string; action?: string }
-            | Array<{ feature_key?: string; resource?: string; action?: string }>
-            | null
-        }) => {
-          const perm = Array.isArray(row.permissions) ? row.permissions[0] : row.permissions
-          if (!perm) return
-          const record: FeatureFlagRecord = {
-            is_enabled: row.is_enabled ?? true,
-            menu_visible: row.menu_visible ?? true,
-            visible_from: row.visible_from ?? null,
+        }>,
+        error: null,
+      }
+    }
+    const fallback = await supabaseAdmin
+      .from('role_permissions')
+      .select('permission_id, role')
+      .eq('role', role)
+    return {
+      data: (fallback.data || []) as Array<{
+        permission_id?: string
+        is_enabled?: boolean
+        menu_visible?: boolean
+        visible_from?: string | null
+      }>,
+      error: fallback.error,
+    }
+  }
+
+  const refreshFeatureFlags = useCallback(async () => {
+    try {
+      let allPerms: Array<{
+        id: string
+        feature_key?: string | null
+        resource?: string
+        action?: string
+      }> = []
+      let activeRows: Array<{
+        permission_id?: string
+        is_enabled?: boolean
+        menu_visible?: boolean
+        visible_from?: string | null
+      }> | null = null
+      let publicRows: Array<{
+        permission_id?: string
+        is_enabled?: boolean
+        menu_visible?: boolean
+        visible_from?: string | null
+      }> | null = null
+
+      // Prefer server-side API route (uses service-role key, bypassing anon/non-admin RLS)
+      let loadedFromServer = false
+      if (typeof fetch === 'function') {
+        try {
+          const res = await fetch(
+            `/api/ssh/permissions/flags?role=${encodeURIComponent(activeRole)}`,
+            { cache: 'no-store' },
+          )
+          if (res.ok) {
+            const json = (await res.json()) as {
+              permissions?: typeof allPerms
+              activeRolePermissions?: NonNullable<typeof activeRows>
+              publicRolePermissions?: NonNullable<typeof publicRows>
+            }
+            if (Array.isArray(json.permissions)) {
+              allPerms = json.permissions
+              activeRows = json.activeRolePermissions || []
+              publicRows = json.publicRolePermissions || []
+              loadedFromServer = true
+            }
           }
-          if (perm.feature_key) {
-            map[perm.feature_key] = record
-          }
-          if (perm.resource && perm.action) {
-            map[`${perm.resource}.${perm.action}`] = record
-          }
-        },
-      )
-      setFeatureFlags(map)
+        } catch {
+          // Fall back to direct Supabase client queries (e.g., standalone Vite dev or Vitest)
+        }
+      }
+
+      if (!loadedFromServer) {
+        const [dbPerms, activeRes, publicRes] = await Promise.all([
+          fetchAllPermissions(),
+          fetchRolePermissionRows(activeRole),
+          activeRole === 'public'
+            ? Promise.resolve({ data: null, error: null })
+            : fetchRolePermissionRows('public'),
+        ])
+        allPerms = dbPerms
+        if (!activeRes.error && activeRes.data) {
+          activeRows = activeRes.data
+        }
+        if (!publicRes.error && publicRes.data) {
+          publicRows = publicRes.data
+        }
+      }
+
+      const catalogKeyByResourceAction = new Map<string, string>()
+      DEFAULT_FEATURE_CATALOG.forEach((item) => {
+        const resAction = `${item.resource.toLowerCase()}.${item.action}`
+        catalogKeyByResourceAction.set(resAction, item.feature_key)
+      })
+      // Support common action aliases in legacy permissions rows
+      if (!catalogKeyByResourceAction.has('schedule.read')) {
+        catalogKeyByResourceAction.set('schedule.read', 'live_course_schedule')
+      }
+      if (!catalogKeyByResourceAction.has('gurus.view')) {
+        catalogKeyByResourceAction.set('gurus.view', 'public_guru_directory')
+      }
+
+      // Only register feature keys that actually exist in the DB permissions table
+      const keys = new Set<string>()
+      const permById = new Map<
+        string,
+        { feature_key?: string | null; resource?: string; action?: string }
+      >()
+      allPerms.forEach((p) => {
+        permById.set(p.id, p)
+        if (p.feature_key) keys.add(p.feature_key)
+        if (p.resource && p.action) {
+          const resAction = `${p.resource.toLowerCase()}.${p.action}`
+          keys.add(resAction)
+          const canonicalKey = catalogKeyByResourceAction.get(resAction)
+          if (canonicalKey) keys.add(canonicalKey)
+        }
+      })
+      setRegisteredFeatureKeys(keys)
+
+      if (activeRows) {
+        const activeMap = buildFeatureFlagMap(activeRows, permById, catalogKeyByResourceAction)
+        setFeatureFlags(activeMap)
+        if (activeRole === 'public') {
+          setPublicFeatureFlags(activeMap)
+        }
+      }
+      if (publicRows) {
+        setPublicFeatureFlags(
+          buildFeatureFlagMap(publicRows, permById, catalogKeyByResourceAction),
+        )
+      }
+
       setFeatureFlagsLoaded(true)
     } catch {
       setFeatureFlagsLoaded(true)
@@ -244,7 +390,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
     return ROLE_PERMISSIONS[activeRole] || []
   }
   const canAccess = (resource: string, action: string): boolean => {
-    if (user && !profile && !multiRole?.activeRole) {
+    if (user && !profile && !websiteUser && !multiRole?.activeRole) {
       return true
     }
     if (activeRole === 'super_admin' || activeRole === 'admin') {
@@ -255,12 +401,17 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
     if (flag) {
       return isFeatureActive(flag)
     }
+    if (registeredFeatureKeys.has(permissionKey)) {
+      return false
+    }
     const userPermissions = getUserPermissions()
     return userPermissions.includes(permissionKey)
   }
   const hasAnyPermission = (permissions: string[]): boolean => {
-    const userPermissions = getUserPermissions()
-    return permissions.some((permission) => userPermissions.includes(permission))
+    return permissions.some((permission) => {
+      const [resource, action] = permission.split('.')
+      return resource && action ? canAccess(resource, action) : false
+    })
   }
   const isFeatureEnabled = useCallback(
     (featureKey: string): boolean => {
@@ -285,12 +436,23 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
     },
     [featureFlags, registeredFeatureKeys, isSuperAdmin],
   )
+  const isPublicMenuVisible = useCallback(
+    (featureKey: string): boolean => {
+      const flag = publicFeatureFlags[featureKey]
+      if (!flag) {
+        return !registeredFeatureKeys.has(featureKey)
+      }
+      return isFeatureActive(flag) && flag.menu_visible !== false
+    },
+    [publicFeatureFlags, registeredFeatureKeys],
+  )
   const value: PermissionContextType = {
     canAccess,
     hasAnyPermission,
     getUserPermissions,
     isFeatureEnabled,
     isMenuVisible,
+    isPublicMenuVisible,
     isSuperAdmin,
     featureFlagsLoaded,
     refreshFeatureFlags,

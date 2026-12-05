@@ -6,6 +6,7 @@ import { getGurukuls } from '../../lib/api/gurukuls'
 import { Gurukul, Course } from '../../types'
 import MediaSelector from '../MediaSelector'
 import { type MediaFile } from '../../lib/api/media'
+import { sanitizeHtml } from '../../utils/sanitize'
 
 interface Props {
   slug?: string
@@ -302,7 +303,7 @@ function HeroSection({
           {settings.home_hero_description && (
             <div
               className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-              dangerouslySetInnerHTML={{ __html: settings.home_hero_description }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.home_hero_description) }}
             />
           )}
         </FormField>
@@ -561,7 +562,7 @@ function FeaturesSection({
             {settings.home_features_subtitle && (
               <div
                 className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-                dangerouslySetInnerHTML={{ __html: settings.home_features_subtitle }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.home_features_subtitle) }}
               />
             )}
           </FormField>
@@ -809,7 +810,7 @@ function GurukulsSection({
           {settings.home_gurukuls_subtitle && (
             <div
               className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-              dangerouslySetInnerHTML={{ __html: settings.home_gurukuls_subtitle }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.home_gurukuls_subtitle) }}
             />
           )}
         </FormField>
@@ -861,7 +862,7 @@ function GurukulsSection({
                       <p
                         className="text-xs text-gray-500 line-clamp-2"
                         dangerouslySetInnerHTML={{
-                          __html: item.description?.substring(0, 80) || '',
+                          __html: sanitizeHtml(item.description?.substring(0, 80) || ''),
                         }}
                       />
                     </div>
@@ -899,7 +900,7 @@ function GurukulsSection({
                     <p
                       className="text-xs text-gray-500 line-clamp-2"
                       dangerouslySetInnerHTML={{
-                        __html: item.description?.substring(0, 80) || '',
+                        __html: sanitizeHtml(item.description?.substring(0, 80) || ''),
                       }}
                     />
                   </div>
@@ -924,7 +925,7 @@ function GurukulsSection({
                     <h4 className="font-medium text-xs text-gray-900">{item.name}</h4>
                     <p
                       className="text-xs text-gray-600 line-clamp-2 mt-0.5"
-                      dangerouslySetInnerHTML={{ __html: item.description || '' }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(item.description || '') }}
                     />
                   </div>
                 ))
@@ -935,7 +936,7 @@ function GurukulsSection({
                     <h4 className="font-medium text-xs text-gray-900">{item.title}</h4>
                     <p
                       className="text-xs text-gray-600 line-clamp-2 mt-0.5"
-                      dangerouslySetInnerHTML={{ __html: item.description || '' }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(item.description || '') }}
                     />
                   </div>
                 ))}
@@ -1033,7 +1034,7 @@ function TestimonialsSection({
           {settings.home_testimonials_subtitle && (
             <div
               className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-              dangerouslySetInnerHTML={{ __html: settings.home_testimonials_subtitle }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.home_testimonials_subtitle) }}
             />
           )}
         </FormField>
@@ -1209,7 +1210,7 @@ function CTASection({
           {settings.home_cta_description && (
             <div
               className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-              dangerouslySetInnerHTML={{ __html: settings.home_cta_description }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.home_cta_description) }}
             />
           )}
         </FormField>

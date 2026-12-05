@@ -2,6 +2,7 @@ import React from 'react'
 import ReactQuill from 'react-quill'
 import 'react-quill/dist/quill.snow.css'
 import '../styles/quill-preview.css'
+import { sanitizeHtml } from '../../utils/sanitize'
 
 interface RichTextEditorProps {
   value: string
@@ -60,7 +61,7 @@ export default function RichTextEditor({
           <p className="text-xs font-semibold text-gray-700 mb-2">Preview:</p>
           <div
             className="p-3 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700 ql-editor ql-blank=false"
-            dangerouslySetInnerHTML={{ __html: value }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(value) }}
           />
         </div>
       )}
