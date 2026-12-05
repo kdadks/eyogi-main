@@ -13,6 +13,7 @@ import CookieConsentBanner from './components/tracking/CookieConsentBanner'
 import PageTracker from './components/tracking/PageTracker'
 import WhatsAppStickyButton from './components/layout/WhatsAppStickyButton'
 import { FeatureGate } from './components/common/FeatureGate'
+import { useWebsiteAuth } from './contexts/WebsiteAuthContext'
 
 // Lazy load SSH Website Components
 const HomePage = lazy(() => import('./pages/HomePage'))
@@ -94,6 +95,7 @@ const LoadingFallback = () => (
 )
 function App() {
   const location = useLocation()
+  const { user: websiteUser } = useWebsiteAuth()
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup' | 'forgot-password'>(
     'signin',
@@ -115,9 +117,10 @@ function App() {
     }
   }, [])
 
-  // Scroll to top on route change
+  // Scroll to top and close auth modal on route change
   useEffect(() => {
     window.scrollTo(0, 0)
+    setIsAuthModalOpen(false)
   }, [location.pathname])
 
   const openAuthModal = (mode: 'signin' | 'signup' | 'forgot-password' = 'signin') => {
@@ -131,7 +134,7 @@ function App() {
       {/* Only show GlossyHeader for non-admin/non-teacher-admin shell routes */}
       {!isPortalShellRoute && <GlossyHeader onOpenAuthModal={openAuthModal} />}
       {/* Main content with top padding only for non-admin shell routes */}
-      <main className={isPortalShellRoute ? '' : 'pt-28 lg:pt-32'}>
+      <main className={isPortalShellRoute ? '' : websiteUser ? 'pt-16 lg:pt-20' : 'pt-28 lg:pt-32'}>
         <Suspense fallback={<LoadingFallback />}>
           <Routes>
             {/* SSH Website Pages */}
@@ -242,6 +245,14 @@ function App() {
             />
             <Route
               path="/dashboard/parent"
+              element={
+                <ProtectedRoute requiredRole="parent">
+                  <ParentsDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard/parent/edit-profile"
               element={
                 <ProtectedRoute requiredRole="parent">
                   <ParentsDashboard />
@@ -488,8 +499,8 @@ function App() {
       />
       {/* Cookie Consent Banner - Show only on public website pages (not admin or dashboard) */}
       {!isAdminRoute && !isDashboardRoute && <CookieConsentBanner />}
-      {/* Sticky WhatsApp Support Button - Show on all public pages */}
-      {!isAdminRoute && !isDashboardRoute && <WhatsAppStickyButton />}
+      {/* Sticky WhatsApp Support Button - Show on public pages and student/parent/teacher portals */}
+      {!isPortalShellRoute && <WhatsAppStickyButton />}
     </div>
   )
 }

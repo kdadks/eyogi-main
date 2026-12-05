@@ -4,7 +4,6 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Menu, X, LogOut, User, Home, ChevronDown } from 'lucide-react'
 import * as LucideIcons from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Button } from '../ui/Button'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
 import { usePermissions } from '../../contexts/PermissionContext'
 import RoleSwitcherDropdown from './RoleSwitcherDropdown'
@@ -12,6 +11,7 @@ import RollingText from '../ui/RollingText'
 import logoImage from '/Images/SSH_Logo.png'
 import fallbackLogo from '/Images/Logo.png'
 import { getMenuItemsFromDB } from '../../lib/api/menus'
+import { supabaseAdmin } from '../../lib/supabase'
 
 interface NavLink {
   name: string
@@ -27,16 +27,30 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [navLinks, setNavLinks] = useState<NavLink[]>([])
+  const [headerActions, setHeaderActions] = useState<{
+    showMainSite: boolean
+    mainSiteLabel: string
+    showSignIn: boolean
+    signInLabel: string
+    showSignUp: boolean
+    signUpLabel: string
+  }>({
+    showMainSite: true,
+    mainSiteLabel: '← eYogi Gurukul',
+    showSignIn: true,
+    signInLabel: 'Sign In',
+    showSignUp: true,
+    signUpLabel: 'Register Now',
+  })
   const [loading, setLoading] = useState(true)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
-  const [maxVisibleItems, setMaxVisibleItems] = useState(6)
   const navContainerRef = useRef<HTMLElement>(null)
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
   // Get website auth & permission contexts
   const { user: websiteUser, signOut: websiteSignOut } = useWebsiteAuth()
-  const { isMenuVisible } = usePermissions()
+  const { isMenuVisible, featureFlagsLoaded } = usePermissions()
 
   // Handle logout with navigation to home page
   const handleSignOut = async () => {
@@ -62,39 +76,99 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   }, [moreMenuOpen])
 
   useEffect(() => {
-    const el = navContainerRef.current
-    if (!el) return
-
-    const updateCapacity = (width: number) => {
-      if (width <= 0) return
-      // Reserve space for '← eYogi Gurukul' pill and optional 'More' pill
-      const estimated = Math.max(3, Math.min(7, Math.floor((width - 210) / 115)))
-      setMaxVisibleItems(estimated)
-    }
-
-    updateCapacity(el.clientWidth)
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          updateCapacity(entry.contentRect.width)
-        }
-      })
-      observer.observe(el)
-      return () => observer.disconnect()
-    }
-    return undefined
-  }, [navLinks.length])
-
-  useEffect(() => {
     const loadHeaderMenu = async () => {
       try {
+        // Evaluate public header feature visibility consistently across all portals
+        const [{ data: publicRolePerms }, { data: allRegisteredPerms }] = await Promise.all([
+          supabaseAdmin
+            .from('role_permissions')
+            .select('is_enabled, menu_visible, permissions(feature_key)')
+            .eq('role', 'public'),
+          supabaseAdmin
+            .from('permissions')
+            .select('feature_key')
+            .eq('is_active', true),
+        ])
+
+        const registeredKeys = new Set<string>(
+          (allRegisteredPerms || [])
+            .map((p: { feature_key?: string | null }) => p.feature_key)
+            .filter((k): k is string => Boolean(k)),
+        )
+        const publicFlagMap = new Map<string, { is_enabled?: boolean; menu_visible?: boolean }>()
+        ;(publicRolePerms || []).forEach(
+          (row: {
+            is_enabled?: boolean
+            menu_visible?: boolean
+            permissions?: { feature_key?: string | null } | Array<{ feature_key?: string | null }> | null
+          }) => {
+            const perm = Array.isArray(row.permissions) ? row.permissions[0] : row.permissions
+            if (perm?.feature_key) {
+              publicFlagMap.set(perm.feature_key, {
+                is_enabled: row.is_enabled ?? true,
+                menu_visible: row.menu_visible ?? true,
+              })
+            }
+          },
+        )
+
+        const isPublicHeaderFeatureVisible = (featureKey: string): boolean => {
+          const flag = publicFlagMap.get(featureKey)
+          if (!flag) {
+            // Fall back to activeRole's isMenuVisible only if public query returned nothing
+            if (!publicRolePerms) return isMenuVisible(featureKey)
+            return !registeredKeys.has(featureKey)
+          }
+          return flag.is_enabled !== false && flag.menu_visible !== false
+        }
+
         // Fetch parent header items
         const parentItems = await getMenuItemsFromDB('header')
 
+        // Extract CMS-controlled built-in action items (#signin, #signup, #main-site)
+        // Note: '/' is SSH-app Home and must remain in navLinks!
+        const mainSiteItem = parentItems.find(
+          (i) => i.metadata?.builtInKey === 'main-site' || (i.url || i.href) === '#main-site',
+        )
+        const signInItem = parentItems.find(
+          (i) => i.metadata?.builtInKey === 'auth-signin' || (i.url || i.href) === '#signin',
+        )
+        const signUpItem = parentItems.find(
+          (i) => i.metadata?.builtInKey === 'auth-signup' || (i.url || i.href) === '#signup',
+        )
+        setHeaderActions({
+          showMainSite: mainSiteItem ? mainSiteItem.isActive !== false : true,
+          mainSiteLabel: mainSiteItem?.label || mainSiteItem?.title || '← eYogi Gurukul',
+          showSignIn: signInItem ? signInItem.isActive !== false : true,
+          signInLabel: signInItem?.label || signInItem?.title || 'Sign In',
+          showSignUp: signUpItem ? signUpItem.isActive !== false : true,
+          signUpLabel: signUpItem?.label || signUpItem?.title || 'Register Now',
+        })
+
+        const hasScheduleRow = parentItems.some(
+          (i) => (i.url || i.href) === '/schedule' || (i.url || i.href || '').startsWith('/schedule/'),
+        )
+        const hasGurusRow = parentItems.some(
+          (i) => (i.url || i.href) === '/gurus' || (i.url || i.href) === '/teachers',
+        )
+
         // For now, only use parent items in the header navigation
-        // You can enhance this later to include dropdowns for children
         const menuItems: NavLink[] = parentItems
-          .filter((item) => item.isActive !== false)
+          .filter((item) => {
+            const href = item.url || item.href || ''
+            if (
+              href === '#signin' ||
+              href === '#signup' ||
+              href === '#main-site' ||
+              href.startsWith('/dashboard/') ||
+              item.metadata?.builtInKey === 'main-site' ||
+              item.metadata?.builtInKey === 'auth-signin' ||
+              item.metadata?.builtInKey === 'auth-signup'
+            ) {
+              return false
+            }
+            return item.isActive !== false
+          })
           .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
           .map((item) => ({
             name: item.label || item.title,
@@ -104,30 +178,24 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
           }))
           .filter((item) => {
             if (item.href === '/schedule' || item.href.startsWith('/schedule/')) {
-              return isMenuVisible('live_course_schedule')
+              return isPublicHeaderFeatureVisible('live_course_schedule')
             }
             if (item.href === '/gurus' || item.href === '/teachers') {
-              return isMenuVisible('public_guru_directory')
+              return isPublicHeaderFeatureVisible('public_guru_directory')
             }
             return true
           })
 
-        // Surface Live Schedule link if enabled for current role and not yet added in dynamic_menus
-        if (
-          isMenuVisible('live_course_schedule') &&
-          !menuItems.some((item) => item.href === '/schedule')
-        ) {
+        // Surface Live Schedule link if enabled and not explicitly managed/disabled in dynamic_menus
+        if (isPublicHeaderFeatureVisible('live_course_schedule') && !hasScheduleRow) {
           menuItems.push({
             name: 'Live Schedule',
             href: '/schedule',
           })
         }
 
-        // Surface Public Guru Directory link if enabled for current role and not yet added in dynamic_menus
-        if (
-          isMenuVisible('public_guru_directory') &&
-          !menuItems.some((item) => item.href === '/gurus' || item.href === '/teachers')
-        ) {
+        // Surface Public Guru Directory link if enabled and not explicitly managed/disabled in dynamic_menus
+        if (isPublicHeaderFeatureVisible('public_guru_directory') && !hasGurusRow) {
           menuItems.push({
             name: 'Gurus',
             href: '/gurus',
@@ -143,7 +211,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
     }
 
     loadHeaderMenu()
-  }, [isMenuVisible])
+  }, [isMenuVisible, featureFlagsLoaded])
 
   useEffect(() => {
     setMoreMenuOpen(false)
@@ -160,30 +228,6 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
     }
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [moreMenuOpen])
-
-  useEffect(() => {
-    const el = navContainerRef.current
-    if (!el) return
-
-    const updateCapacity = (width: number) => {
-      if (width <= 0) return
-      // Reserve space for '← eYogi Gurukul' pill and optional 'More' pill
-      const estimated = Math.max(3, Math.min(7, Math.floor((width - 210) / 115)))
-      setMaxVisibleItems(estimated)
-    }
-
-    updateCapacity(el.clientWidth)
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          updateCapacity(entry.contentRect.width)
-        }
-      })
-      observer.observe(el)
-      return () => observer.disconnect()
-    }
-    return undefined
-  }, [navLinks.length])
 
   useEffect(() => {
     const handleScroll = () => {
@@ -209,30 +253,6 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
     }
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [moreMenuOpen])
-
-  useEffect(() => {
-    const el = navContainerRef.current
-    if (!el) return
-
-    const updateCapacity = (width: number) => {
-      if (width <= 0) return
-      // Reserve space for '← eYogi Gurukul' pill and optional 'More' pill
-      const estimated = Math.max(3, Math.min(7, Math.floor((width - 210) / 115)))
-      setMaxVisibleItems(estimated)
-    }
-
-    updateCapacity(el.clientWidth)
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          updateCapacity(entry.contentRect.width)
-        }
-      })
-      observer.observe(el)
-      return () => observer.disconnect()
-    }
-    return undefined
-  }, [navLinks.length])
 
   useEffect(() => {
     const handleClickOutside = (event: Event) => {
@@ -321,8 +341,8 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
         boxShadow: isScrolled ? '0 8px 32px rgba(0, 0, 0, 0.1)' : '0 0 0 rgba(0, 0, 0, 0)',
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-50">
-        <div className="flex items-center justify-between gap-3 xl:gap-6 h-16 lg:h-20">
+      <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 relative z-50">
+        <div className="flex items-center justify-between gap-2 xl:gap-4 h-16 lg:h-20">
           {/* Logo */}
           <motion.div
             variants={logoVariants}
@@ -362,9 +382,11 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
             className="hidden lg:flex items-center flex-1 justify-center min-w-0 px-2 relative z-50"
           >
             {(() => {
-              const hasOverflow = navLinks.length > maxVisibleItems
-              const visibleNavLinks = hasOverflow ? navLinks.slice(0, maxVisibleItems) : navLinks
-              const overflowNavLinks = hasOverflow ? navLinks.slice(maxVisibleItems) : []
+              const totalPillSlots = 7
+              const maxNavSlots = headerActions.showMainSite ? totalPillSlots - 1 : totalPillSlots
+              const hasOverflow = navLinks.length > maxNavSlots
+              const visibleNavLinks = hasOverflow ? navLinks.slice(0, maxNavSlots - 1) : navLinks
+              const overflowNavLinks = hasOverflow ? navLinks.slice(maxNavSlots - 1) : []
               const isOverflowActive = overflowNavLinks.some(
                 (link) =>
                   location.pathname === link.href ||
@@ -390,7 +412,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                           href={link.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 text-gray-700 hover:text-orange-700 hover:bg-orange-50"
+                          className="px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 text-gray-700 hover:text-orange-700 hover:bg-orange-50"
                         >
                           {IconComponent && <IconComponent className="w-3.5 h-3.5" />}
                           <span>{link.name}</span>
@@ -399,7 +421,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                         <Link
                           key={link.name}
                           to={link.href}
-                          className={`px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
+                          className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
                             isActive
                               ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
                               : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
@@ -418,7 +440,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                         onClick={() => setMoreMenuOpen((prev) => !prev)}
                         aria-expanded={moreMenuOpen}
                         aria-haspopup="menu"
-                        className={`px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1 whitespace-nowrap cursor-pointer ${
+                        className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1 whitespace-nowrap cursor-pointer ${
                           isOverflowActive || moreMenuOpen
                             ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
                             : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'
@@ -484,13 +506,15 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                   )}
 
                   {/* Main Site Pill Link */}
-                  <a
-                    href="/"
-                    onClick={() => (window.location.href = '/')}
-                    className="ml-0.5 px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center whitespace-nowrap flex-shrink-0 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70"
-                  >
-                    <span>← eYogi Gurukul</span>
-                  </a>
+                  {headerActions.showMainSite && (
+                    <a
+                      href="/"
+                      onClick={() => (window.location.href = '/')}
+                      className="ml-0.5 px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center whitespace-nowrap flex-shrink-0 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70"
+                    >
+                      <span>{headerActions.mainSiteLabel}</span>
+                    </a>
+                  )}
                 </div>
               )
             })()}
@@ -499,60 +523,52 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
           <div className="flex items-center gap-3 flex-shrink-0">
             <div className="hidden lg:flex items-center justify-end flex-shrink-0">
               {websiteUser ? (
-                <div className="flex items-center gap-2">
+                <div className="inline-flex items-center gap-1 rounded-full bg-white/80 backdrop-blur-md border border-orange-200/70 px-1.5 py-1 shadow-sm">
                   <RoleSwitcherDropdown variant="header" />
-                  <motion.div
-                    className="flex items-center gap-2 px-2 py-1 rounded-lg bg-white/20 backdrop-blur-md border border-white/30 text-gray-800 shadow-lg hover:shadow-xl transition-all duration-300 min-w-0 max-w-48"
-                    whileHover={{ scale: 1.02 }}
+                  <Link
+                    to="/dashboard"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs xl:text-sm font-medium text-white bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 shadow-sm transition-all duration-200 max-w-[170px] xl:max-w-[200px]"
+                    title={`${websiteUser.full_name || websiteUser.email || 'User'} — Dashboard`}
                   >
-                    <div className="h-6 w-6 bg-gradient-to-r from-orange-500 to-red-500 rounded-full flex items-center justify-center flex-shrink-0">
-                      <User className="w-3 h-3 text-white" />
-                    </div>
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span className="text-xs font-medium text-gray-900 truncate">
-                        {websiteUser.full_name || websiteUser.email || 'User'}
-                      </span>
-                      <Link
-                        to="/dashboard"
-                        className="text-xs text-orange-600 hover:text-orange-700 hover:underline font-medium"
-                      >
-                        Dashboard
-                      </Link>
-                    </div>
-                  </motion.div>
-                  <motion.button
+                    <User className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span className="truncate">
+                      {websiteUser.full_name?.split(' ')[0] || 'Dashboard'}
+                    </span>
+                    <span className="text-[10px] opacity-90 hidden xl:inline">• Dashboard</span>
+                  </Link>
+                  <button
+                    type="button"
                     onClick={handleSignOut}
-                    className="p-1.5 rounded-lg bg-white/20 backdrop-blur-md border border-white/30 text-gray-700 hover:text-gray-900 hover:bg-white/30 hover:border-white/40 shadow-lg hover:shadow-xl transition-all duration-300 flex-shrink-0"
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs xl:text-sm font-medium text-gray-700 hover:text-red-600 hover:bg-red-50 transition-all duration-200 whitespace-nowrap cursor-pointer"
                     title="Sign Out"
                   >
-                    <LogOut className="w-4 h-4" />
-                  </motion.button>
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline">Sign Out</span>
+                  </button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2">
-                  <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => onOpenAuthModal?.('signin')}
-                      className="bg-white/20 backdrop-blur-md border-white/30 text-gray-800 hover:bg-white/30 hover:border-white/40 shadow-lg hover:shadow-xl transition-all duration-300 relative overflow-hidden px-3 py-1 text-xs"
-                    >
-                      <span className="relative z-10">Sign In</span>
-                      <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-white/5 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300"></div>
-                    </Button>
-                  </motion.div>
-                  <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                    <Button
-                      size="sm"
-                      onClick={() => onOpenAuthModal?.('signup')}
-                      className="bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white shadow-lg hover:shadow-xl border-0 px-3 py-1 text-xs"
-                    >
-                      Register Now
-                    </Button>
-                  </motion.div>
-                </div>
+                (headerActions.showSignIn || headerActions.showSignUp) && (
+                  <div className="inline-flex items-center gap-1 rounded-full bg-white/80 backdrop-blur-md border border-orange-200/70 px-1.5 py-1 shadow-sm">
+                    {headerActions.showSignIn && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuthModal?.('signin')}
+                        className="px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium text-gray-700 hover:text-orange-700 hover:bg-orange-50 transition-all duration-200 whitespace-nowrap cursor-pointer"
+                      >
+                        {headerActions.signInLabel}
+                      </button>
+                    )}
+                    {headerActions.showSignUp && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuthModal?.('signup')}
+                        className="px-3.5 py-1.5 rounded-full text-xs xl:text-sm font-medium text-white bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 shadow-sm transition-all duration-200 whitespace-nowrap cursor-pointer"
+                      >
+                        {headerActions.signUpLabel}
+                      </button>
+                    )}
+                  </div>
+                )
               )}
             </div>
             {/* Mobile menu button */}
@@ -757,10 +773,12 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
         </AnimatePresence>
       </div>
 
-      {/* Ticker - appears below header on all pages */}
-      <div className="fixed top-16 lg:top-20 left-0 right-0 z-10">
-        <RollingText text="🕉️ University - Spirituality and Science of Hinduism - Discover Ancient Wisdom Through Modern Learning 🕉️" />
-      </div>
+      {/* Ticker - appears below header on all pages when signed out */}
+      {!websiteUser && (
+        <div className="fixed top-16 lg:top-20 left-0 right-0 z-10">
+          <RollingText text="🕉️ University - Spirituality and Science of Hinduism - Discover Ancient Wisdom Through Modern Learning 🕉️" />
+        </div>
+      )}
     </motion.header>
   )
 }

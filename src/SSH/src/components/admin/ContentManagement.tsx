@@ -27,6 +27,7 @@ import AboutPageCMSEditor from './AboutPageCMSEditor'
 import ContactPageCMSEditor from './ContactPageCMSEditor'
 import HeaderMenuManagement from './HeaderMenuManagement'
 import FooterMenuManagement from './FooterMenuManagement'
+import PortalMenuManagement from './PortalMenuManagement'
 import SocialMediaManagement from './SocialMediaManagement'
 import PageCMSEditor from './PageCMSEditor'
 
@@ -71,6 +72,7 @@ export default function ContentManagement() {
     | 'schedule-cms'
     | 'header-menu'
     | 'footer-menu'
+    | 'portal-menus'
     | 'social-media'
   const validTabs: ContentTab[] = [
     'pages',
@@ -80,6 +82,7 @@ export default function ContentManagement() {
     'schedule-cms',
     'header-menu',
     'footer-menu',
+    'portal-menus',
     'social-media',
   ]
 
@@ -379,7 +382,9 @@ export default function ContentManagement() {
         <button
           onClick={() => setActiveTab('header-menu')}
           className={`px-4 py-2 font-medium border-b-2 transition-colors flex items-center gap-2 ${
-            activeTab === 'header-menu' || activeTab === 'footer-menu'
+            activeTab === 'header-menu' ||
+            activeTab === 'footer-menu' ||
+            activeTab === 'portal-menus'
               ? 'border-orange-600 text-orange-600'
               : 'border-transparent text-gray-600 hover:text-gray-900'
           }`}
@@ -446,8 +451,9 @@ export default function ContentManagement() {
       {/* Sub-tabs for Menu Management */}
       {(activeTab === 'header-menu' ||
         activeTab === 'footer-menu' ||
+        activeTab === 'portal-menus' ||
         activeTab === 'social-media') && (
-        <div className="flex gap-4 border-b border-gray-200 ml-4">
+        <div className="flex flex-wrap gap-4 border-b border-gray-200 ml-4">
           <button
             onClick={() => setActiveTab('header-menu')}
             className={`px-4 py-2 font-medium border-b-2 transition-colors ${
@@ -467,6 +473,16 @@ export default function ContentManagement() {
             }`}
           >
             Footer Menu
+          </button>
+          <button
+            onClick={() => setActiveTab('portal-menus')}
+            className={`px-4 py-2 font-medium border-b-2 transition-colors ${
+              activeTab === 'portal-menus'
+                ? 'border-orange-600 text-orange-600'
+                : 'border-transparent text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            Portal Menus
           </button>
           <button
             onClick={() => setActiveTab('social-media')}
@@ -1085,6 +1101,7 @@ export default function ContentManagement() {
 
       {/* Footer Menu Management Tab */}
       {activeTab === 'footer-menu' && <FooterMenuManagement />}
+      {activeTab === 'portal-menus' && <PortalMenuManagement />}
 
       {/* Social Media Management Tab */}
       {activeTab === 'social-media' && <SocialMediaManagement />}

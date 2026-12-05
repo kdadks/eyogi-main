@@ -3,14 +3,19 @@ import { Link } from 'react-router-dom'
 import { AcademicCapIcon, TrophyIcon } from '@heroicons/react/24/outline'
 import type { Quiz, QuizAttempt, StudentBadge } from '../../types'
 import { getQuizAttempts, getQuizzes, getStudentBadges } from '../../lib/api/quizzes'
+import { supabaseAdmin } from '../../lib/supabase'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 
 interface StudentQuizzesAndBadgesProps {
   studentIds: string[]
+  enrolledCourseIds?: string[]
 }
 
-export default function StudentQuizzesAndBadges({ studentIds }: StudentQuizzesAndBadgesProps) {
+export default function StudentQuizzesAndBadges({
+  studentIds,
+  enrolledCourseIds,
+}: StudentQuizzesAndBadgesProps) {
   const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [attempts, setAttempts] = useState<QuizAttempt[]>([])
   const [badges, setBadges] = useState<StudentBadge[]>([])
@@ -18,24 +23,62 @@ export default function StudentQuizzesAndBadges({ studentIds }: StudentQuizzesAn
 
   useEffect(() => {
     let active = true
-    Promise.all([
-      getQuizzes({ status: 'Published' }),
-      studentIds.length > 0 ? getQuizAttempts({ student_ids: studentIds }) : Promise.resolve([]),
-      getStudentBadges(studentIds),
-    ])
-      .then(([qList, aList, bList]) => {
-        if (!active) return
-        setQuizzes(qList)
-        setAttempts(aList)
-        setBadges(bList)
+    const loadScopedQuizzes = async () => {
+      if (studentIds.length === 0) {
+        setQuizzes([])
+        setAttempts([])
+        setBadges([])
+        setLoading(false)
+        return
+      }
+
+      // Resolve enrolled courses for these students/children from DB + optional prop
+      const allowedCourseIds = new Set<string>(enrolledCourseIds || [])
+      const [{ data: enrollmentRows }, { data: batchRows }] = await Promise.all([
+        supabaseAdmin
+          .from('enrollments')
+          .select('course_id, status')
+          .in('student_id', studentIds)
+          .not('status', 'in', '(rejected,cancelled)'),
+        supabaseAdmin
+          .from('batch_students')
+          .select('batches(course_id)')
+          .in('student_id', studentIds),
+      ])
+
+      ;(enrollmentRows || []).forEach((row: { course_id?: string | null }) => {
+        if (row.course_id) allowedCourseIds.add(row.course_id)
       })
-      .finally(() => {
-        if (active) setLoading(false)
-      })
+      ;(batchRows || []).forEach(
+        (row: {
+          batches?: { course_id?: string | null } | Array<{ course_id?: string | null }> | null
+        }) => {
+          const b = Array.isArray(row.batches) ? row.batches[0] : row.batches
+          if (b?.course_id) allowedCourseIds.add(b.course_id)
+        },
+      )
+
+      const [qList, aList, bList] = await Promise.all([
+        allowedCourseIds.size > 0 ? getQuizzes({ status: 'Published' }) : Promise.resolve([]),
+        getQuizAttempts({ student_ids: studentIds }),
+        getStudentBadges(studentIds),
+      ])
+
+      if (!active) return
+      const scopedQuizzes = qList.filter((q) => allowedCourseIds.has(q.course_id))
+      const scopedQuizIds = new Set(scopedQuizzes.map((q) => q.id))
+      setQuizzes(scopedQuizzes)
+      setAttempts(aList.filter((a) => scopedQuizIds.has(a.quiz_id)))
+      setBadges(bList)
+    }
+
+    loadScopedQuizzes().finally(() => {
+      if (active) setLoading(false)
+    })
     return () => {
       active = false
     }
-  }, [studentIds])
+  }, [studentIds, enrolledCourseIds])
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -50,7 +93,11 @@ export default function StudentQuizzesAndBadges({ studentIds }: StudentQuizzesAn
           {loading ? (
             <p className="text-sm text-gray-500">Loading quizzes...</p>
           ) : quizzes.length === 0 ? (
-            <p className="text-sm text-gray-500">No published quizzes available yet.</p>
+            <p className="text-sm text-gray-500">
+              {studentIds.length === 0
+                ? 'Add a child and enroll them in a course to see published quizzes.'
+                : 'No published quizzes are available for your enrolled courses yet.'}
+            </p>
           ) : (
             <div className="space-y-2.5">
               {quizzes.map((q) => {

@@ -251,6 +251,10 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
       return true
     }
     const permissionKey = `${resource}.${action}`
+    const flag = featureFlags[permissionKey]
+    if (flag) {
+      return isFeatureActive(flag)
+    }
     const userPermissions = getUserPermissions()
     return userPermissions.includes(permissionKey)
   }

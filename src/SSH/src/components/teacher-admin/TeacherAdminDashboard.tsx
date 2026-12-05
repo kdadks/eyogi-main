@@ -17,6 +17,8 @@ import {
   ChevronDownIcon,
   ArrowRightOnRectangleIcon,
   ChartBarIcon,
+  ClipboardDocumentCheckIcon,
+  ChatBubbleLeftRightIcon,
 } from '@heroicons/react/24/outline'
 import FeatureGate from '../common/FeatureGate'
 import { RefreshProvider } from '../../contexts/RefreshContext'
@@ -27,6 +29,11 @@ import RoleSwitcherDropdown from '../layout/RoleSwitcherDropdown'
 import { Card, CardDescription, CardHeader, CardTitle } from '../ui/Card'
 import { getCourseSchedules, getTeacherAvailability } from '../../lib/api/schedules'
 import { getBatches } from '../../lib/api/batches'
+import { getAllUsers } from '../../lib/api/users'
+import { getCourses } from '../../lib/api/courses'
+import { getAllEnrollments } from '../../lib/api/enrollments'
+import { supabaseAdmin } from '../../lib/supabase'
+import { decryptField } from '../../lib/encryption'
 import StudentManagement from '../admin/StudentManagement'
 import TeacherManagement from '../admin/TeacherManagement'
 import CourseManagement from '../admin/CourseManagement'
@@ -40,6 +47,8 @@ import GurukulManagement from '../admin/GurukulManagement'
 import EnrollmentManagement from '../admin/EnrollmentManagement'
 import EnterpriseCourseDashboard from '../admin/EnterpriseCourseDashboard'
 import AdminAnalytics from '../admin/AdminAnalytics'
+import QuizManager from '../quiz/QuizManager'
+import FeedbackHub from '../feedback/FeedbackHub'
 
 export type TeacherAdminModuleId =
   | 'overview'
@@ -56,6 +65,8 @@ export type TeacherAdminModuleId =
   | 'gurukuls'
   | 'course-executive'
   | 'analytics'
+  | 'quizzes'
+  | 'feedback'
 
 interface ModuleDefinition {
   id: TeacherAdminModuleId
@@ -178,6 +189,20 @@ const TEACHER_ADMIN_MODULES: ModuleDefinition[] = [
     icon: ChartBarIcon,
     permission: { resource: 'analytics', action: 'read' },
   },
+  {
+    id: 'quizzes',
+    label: '15. Quiz Management',
+    shortLabel: 'Quizzes',
+    description: 'Create, publish to active batches, and grade student quizzes',
+    icon: ClipboardDocumentCheckIcon,
+  },
+  {
+    id: 'feedback',
+    label: '16. Feedback Hub',
+    shortLabel: 'Feedback',
+    description: 'Monitor teacher-to-student evaluations and parent course feedback',
+    icon: ChatBubbleLeftRightIcon,
+  },
 ]
 
 const SIDEBAR_CATEGORIES: Array<{
@@ -188,7 +213,12 @@ const SIDEBAR_CATEGORIES: Array<{
   {
     id: 'people',
     label: 'People & Directory',
-    moduleIds: ['students', 'teachers'],
+    moduleIds: ['students'],
+  },
+  {
+    id: 'teacher-management',
+    label: 'Teacher Management',
+    moduleIds: ['teachers', 'assignments', 'availability'],
   },
   {
     id: 'academics',
@@ -196,18 +226,18 @@ const SIDEBAR_CATEGORIES: Array<{
     moduleIds: [
       'gurukuls',
       'courses',
-      'assignments',
-      'enrollments',
       'batches',
-      'schedule',
-      'availability',
+      'enrollments',
       'certificates',
+      'schedule',
+      'quizzes',
+      'feedback',
     ],
   },
   {
     id: 'analytics',
     label: 'Analytics & Reporting',
-    moduleIds: ['course-executive', 'analytics'],
+    moduleIds: ['analytics', 'course-executive'],
   },
   {
     id: 'compliance',
@@ -216,73 +246,339 @@ const SIDEBAR_CATEGORIES: Array<{
   },
 ]
 
+type ActivityCategory = 'all' | 'teacher' | 'course' | 'enrollment' | 'compliance'
+
+interface OverviewActivityItem {
+  id: string
+  category: Exclude<ActivityCategory, 'all'>
+  title: string
+  detail: string
+  timestamp: number
+  targetModule: TeacherAdminModuleId
+}
+
+const formatRelativeTime = (ts: number): string => {
+  if (!ts || Number.isNaN(ts)) return 'Recently'
+  const diffMs = Date.now() - ts
+  const mins = Math.floor(diffMs / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  if (days < 30) return `${days}d ago`
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
 const TeacherAdminOverview: React.FC<{
   onSelectModule: (id: TeacherAdminModuleId) => void
 }> = ({ onSelectModule }) => {
   const [counts, setCounts] = useState({
-    schedules: 0,
+    students: 0,
+    activeTeachers: 0,
+    pendingTeachers: 0,
+    courses: 0,
     activeBatches: 0,
+    totalBatches: 0,
+    schedules: 0,
     availabilitySlots: 0,
+    pendingEnrollments: 0,
+    approvedEnrollments: 0,
   })
+  const [activities, setActivities] = useState<OverviewActivityItem[]>([])
+  const [activityFilter, setActivityFilter] = useState<ActivityCategory>('all')
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     Promise.all([
+      getAllUsers().catch(() => []),
+      getCourses().catch(() => ({ courses: [] })),
+      getBatches().catch(() => []),
       getCourseSchedules().catch(() => []),
-      getBatches({ is_active: true }).catch(() => []),
       getTeacherAvailability().catch(() => []),
-    ]).then(([schedules, batches, slots]) => {
-      setCounts({
-        schedules: schedules.length,
-        activeBatches: batches.length,
-        availabilitySlots: slots.length,
+      getAllEnrollments().catch(() => []),
+      Promise.resolve(
+        supabaseAdmin
+          .from('course_assignments')
+          .select('id, teacher_id, course_id, created_at')
+          .order('created_at', { ascending: false })
+          .limit(15),
+      )
+        .then((r) => r.data || [])
+        .catch(() => []),
+      Promise.resolve(
+        supabaseAdmin
+          .from('compliance_submissions')
+          .select('id, user_id, status, submitted_at, reviewed_at')
+          .order('submitted_at', { ascending: false })
+          .limit(15),
+      )
+        .then((r) => r.data || [])
+        .catch(() => []),
+    ])
+      .then(([users, coursesRes, batches, schedules, slots, enrollments, assignments, complianceRows]) => {
+        const courseList = coursesRes.courses || []
+        const students = users.filter((u) => u.role === 'student').length
+        const teachers = users.filter((u) => u.role === 'teacher')
+        const activeTeachers = teachers.filter((t) => t.status === 'active').length
+        const pendingTeachers = teachers.filter((t) => t.status !== 'active').length
+        const activeBatches = batches.filter(
+          (b) => b.status === 'active' || b.status === 'in_progress' || b.is_active,
+        ).length
+        const pendingEnrollments = enrollments.filter((e) => e.status === 'pending').length
+        const approvedEnrollments = enrollments.filter((e) => e.status === 'approved').length
+
+        setCounts({
+          students,
+          activeTeachers,
+          pendingTeachers,
+          courses: courseList.length,
+          activeBatches,
+          totalBatches: batches.length,
+          schedules: schedules.length,
+          availabilitySlots: slots.length,
+          pendingEnrollments,
+          approvedEnrollments,
+        })
+
+        const userNameById = new Map<string, string>()
+        users.forEach((u) => {
+          const name = u.full_name ? decryptField(u.full_name) || u.full_name : u.email
+          userNameById.set(u.id, name || 'User')
+        })
+        const courseTitleById = new Map<string, string>()
+        courseList.forEach((c) => courseTitleById.set(c.id, c.title))
+
+        const feed: OverviewActivityItem[] = []
+
+        // Teacher registrations
+        teachers.slice(0, 15).forEach((t) => {
+          const name = userNameById.get(t.id) || 'Teacher'
+          feed.push({
+            id: `teacher-reg-${t.id}`,
+            category: 'teacher',
+            title: `New teacher registered: ${name}`,
+            detail: `Status: ${t.status || 'pending'}`,
+            timestamp: new Date(t.created_at).getTime(),
+            targetModule: 'teachers',
+          })
+        })
+
+        // Course assignments to teachers
+        ;(assignments as Array<{ id: string; teacher_id: string; course_id: string; created_at: string }>).forEach(
+          (a) => {
+            const teacherName = userNameById.get(a.teacher_id) || 'Teacher'
+            const courseName = courseTitleById.get(a.course_id) || 'Course'
+            feed.push({
+              id: `assign-${a.id}`,
+              category: 'teacher',
+              title: `Course assigned: ${courseName}`,
+              detail: `Assigned to ${teacherName}`,
+              timestamp: new Date(a.created_at).getTime(),
+              targetModule: 'assignments',
+            })
+          },
+        )
+
+        // Compliance submissions / completions
+        ;(complianceRows as Array<{ id: string; user_id: string; status: string; submitted_at: string; reviewed_at?: string | null }>).forEach(
+          (c) => {
+            const userName = userNameById.get(c.user_id) || 'Teacher'
+            const ts = new Date(c.reviewed_at || c.submitted_at).getTime()
+            feed.push({
+              id: `comp-${c.id}`,
+              category: 'compliance',
+              title: `Compliance ${c.status === 'approved' ? 'completed' : c.status}: ${userName}`,
+              detail: 'Teacher compliance submission',
+              timestamp: ts,
+              targetModule: 'compliance',
+            })
+          },
+        )
+
+        // Course created / updated
+        courseList.forEach((c) => {
+          const createdTs = new Date(c.created_at).getTime()
+          const updatedTs = new Date(c.updated_at).getTime()
+          feed.push({
+            id: `course-create-${c.id}`,
+            category: 'course',
+            title: `Course created: ${c.title}`,
+            detail: c.is_active ? 'Active course' : 'Draft course',
+            timestamp: createdTs,
+            targetModule: 'courses',
+          })
+          if (updatedTs - createdTs > 60000) {
+            feed.push({
+              id: `course-upd-${c.id}`,
+              category: 'course',
+              title: `Course updated: ${c.title}`,
+              detail: `Level: ${c.level || 'Standard'}`,
+              timestamp: updatedTs,
+              targetModule: 'courses',
+            })
+          }
+        })
+
+        // Batch created / updated
+        batches.forEach((b) => {
+          const createdTs = new Date(b.created_at).getTime()
+          const updatedTs = new Date(b.updated_at).getTime()
+          feed.push({
+            id: `batch-create-${b.id}`,
+            category: 'course',
+            title: `Batch created: ${b.name}`,
+            detail: b.course?.title ? `Course: ${b.course.title}` : `Status: ${b.status || 'active'}`,
+            timestamp: createdTs,
+            targetModule: 'batches',
+          })
+          if (updatedTs - createdTs > 60000) {
+            feed.push({
+              id: `batch-upd-${b.id}`,
+              category: 'course',
+              title: `Batch updated: ${b.name}`,
+              detail: `Status: ${b.status || (b.is_active ? 'active' : 'inactive')}`,
+              timestamp: updatedTs,
+              targetModule: 'batches',
+            })
+          }
+        })
+
+        // Student enrollments
+        enrollments.slice(0, 20).forEach((e) => {
+          const studentName = e.student?.full_name
+            ? decryptField(e.student.full_name) || 'Student'
+            : userNameById.get(e.student_id) || 'Student'
+          const courseName = e.course?.title || courseTitleById.get(e.course_id) || 'Course'
+          feed.push({
+            id: `enr-${e.id}`,
+            category: 'enrollment',
+            title: `Student ${e.status === 'pending' ? 'requested enrollment' : 'enrolled'}: ${studentName}`,
+            detail: `${courseName} • ${e.status}`,
+            timestamp: new Date(e.updated_at || e.created_at).getTime(),
+            targetModule: 'enrollments',
+          })
+        })
+
+        feed.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+        setActivities(feed.slice(0, 25))
       })
-    })
+      .finally(() => setLoading(false))
   }, [])
+
+  const statCards = [
+    { label: 'Total Students', value: counts.students, sub: 'Registered learners', color: 'text-blue-600' },
+    { label: 'Active Teachers', value: counts.activeTeachers, sub: `${counts.pendingTeachers} pending approval`, color: 'text-emerald-600' },
+    { label: 'Courses Catalog', value: counts.courses, sub: 'Published & draft courses', color: 'text-indigo-600' },
+    { label: 'Active Batches', value: counts.activeBatches, sub: `${counts.totalBatches} total batches`, color: 'text-orange-600' },
+    { label: 'Approved Enrollments', value: counts.approvedEnrollments, sub: `${counts.pendingEnrollments} pending review`, color: 'text-purple-600' },
+    { label: 'Scheduled Sessions', value: counts.schedules, sub: 'Live & upcoming classes', color: 'text-cyan-600' },
+    { label: 'Availability Slots', value: counts.availabilitySlots, sub: 'Teacher availability entries', color: 'text-teal-600' },
+    { label: 'Pending Approvals', value: counts.pendingEnrollments + counts.pendingTeachers, sub: 'Enrollments & teachers', color: 'text-rose-600' },
+  ]
+
+  const filteredActivities =
+    activityFilter === 'all'
+      ? activities
+      : activities.filter((a) => a.category === activityFilter)
+
+  const categoryBadgeStyle: Record<OverviewActivityItem['category'], string> = {
+    teacher: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    course: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    enrollment: 'bg-blue-50 text-blue-700 border-blue-200',
+    compliance: 'bg-amber-50 text-amber-700 border-amber-200',
+  }
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-2xl text-orange-600">{counts.activeBatches}</CardTitle>
-            <CardDescription>Active Batches</CardDescription>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-2xl text-blue-600">{counts.schedules}</CardTitle>
-            <CardDescription>Scheduled Sessions</CardDescription>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-2xl text-green-600">{counts.availabilitySlots}</CardTitle>
-            <CardDescription>Teacher Availability Slots</CardDescription>
-          </CardHeader>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {statCards.map((stat) => (
+          <Card key={stat.label} className="border-gray-200/80 shadow-sm">
+            <CardHeader className="p-4">
+              <CardDescription className="text-xs font-medium text-gray-500">
+                {stat.label}
+              </CardDescription>
+              <CardTitle className={`text-2xl font-bold ${stat.color}`}>
+                {loading ? '—' : stat.value}
+              </CardTitle>
+              <p className="text-[11px] text-gray-500 mt-1">{stat.sub}</p>
+            </CardHeader>
+          </Card>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {TEACHER_ADMIN_MODULES.filter((m) => m.id !== 'overview').map((mod) => {
-          const Icon = mod.icon
-          return (
-            <button
-              key={mod.id}
-              type="button"
-              onClick={() => onSelectModule(mod.id)}
-              className="text-left bg-white p-5 rounded-xl border border-gray-200 hover:border-orange-300 hover:shadow-sm transition-all cursor-pointer"
-            >
-              <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 rounded-lg bg-orange-50 text-orange-600">
-                  <Icon className="h-5 w-5" />
+      {/* Recent Operational Activities */}
+      <Card className="border-gray-200/80 shadow-sm">
+        <CardHeader className="p-4 sm:p-5 border-b border-gray-100">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <CardTitle className="text-base font-bold text-gray-900">
+                Recent Activities
+              </CardTitle>
+              <CardDescription className="text-xs text-gray-500">
+                Latest teacher registrations, course assignments, compliance, course &amp; batch updates, and student enrollments
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'teacher', label: 'Teachers' },
+                  { id: 'course', label: 'Courses & Batches' },
+                  { id: 'enrollment', label: 'Enrollments' },
+                  { id: 'compliance', label: 'Compliance' },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setActivityFilter(pill.id)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                    activityFilter === pill.id
+                      ? 'bg-orange-600 text-white'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardHeader>
+        <div className="divide-y divide-gray-100 max-h-[420px] overflow-y-auto">
+          {loading ? (
+            <div className="p-6 text-sm text-gray-500 text-center">Loading recent activities...</div>
+          ) : filteredActivities.length === 0 ? (
+            <div className="p-6 text-sm text-gray-500 text-center">
+              No recent activities found in this category.
+            </div>
+          ) : (
+            filteredActivities.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectModule(item.targetModule)}
+                className="w-full text-left px-4 sm:px-5 py-3 hover:bg-gray-50/80 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full border ${categoryBadgeStyle[item.category]}`}
+                    >
+                      {item.category}
+                    </span>
+                    <p className="text-sm font-medium text-gray-900 truncate">{item.title}</p>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-0.5 truncate">{item.detail}</p>
                 </div>
-                <h3 className="font-semibold text-gray-900 text-sm">{mod.label}</h3>
-              </div>
-              <p className="text-xs text-gray-500">{mod.description}</p>
-            </button>
-          )
-        })}
-      </div>
+                <span className="text-xs text-gray-400 whitespace-nowrap flex-shrink-0">
+                  {formatRelativeTime(item.timestamp)}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      </Card>
     </div>
   )
 }
@@ -300,6 +596,14 @@ const TeacherAdminSuiteContent: React.FC = () => {
   const canViewModule = (mod: ModuleDefinition): boolean => {
     const role = getUserRole()
     if (role === 'admin' || role === 'super_admin' || isSuperAdminRole()) return true
+    if (mod.id === 'teachers') {
+      return (
+        canAccessResource('users', 'read') ||
+        canAccessResource('teachers', 'read') ||
+        canAccessResource('assignments', 'read') ||
+        role === 'teacher_admin'
+      )
+    }
     if (!mod.permission) return true
     return (
       canAccessResource(mod.permission.resource, mod.permission.action) &&
@@ -502,6 +806,8 @@ const TeacherAdminSuiteContent: React.FC = () => {
           {activeModule === 'gurukuls' && <GurukulManagement />}
           {activeModule === 'course-executive' && <EnterpriseCourseDashboard />}
           {activeModule === 'analytics' && <AdminAnalytics />}
+          {activeModule === 'quizzes' && <QuizManager mode="admin" />}
+          {activeModule === 'feedback' && <FeedbackHub mode="admin" />}
         </main>
       </div>
     </div>

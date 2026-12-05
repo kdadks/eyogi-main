@@ -70,6 +70,7 @@ interface UserFormModalProps {
   onSuccess: () => void
   user?: Profile // For editing existing user
   mode: 'create' | 'edit' | 'view'
+  allowMultiRole?: boolean
 }
 const roleOptions = [
   { value: 'admin', label: 'Admin', color: 'bg-purple-100 text-purple-800' },
@@ -85,9 +86,12 @@ export default function UserFormModal({
   onSuccess,
   user,
   mode,
+  allowMultiRole = true,
 }: UserFormModalProps) {
   const [loading, setLoading] = useState(false)
   const { currentUser, getUserRole } = usePermissions()
+  const canManageMultiRole =
+    allowMultiRole && ['admin', 'super_admin', 'business_admin'].includes(getUserRole() || '')
   const [selectedRoles, setSelectedRoles] = useState<UserRole[]>(['student'])
   const [formData, setFormData] = useState({
     email: '',
@@ -448,14 +452,16 @@ export default function UserFormModal({
           )
         }
 
-        const roleSyncResult = await setUserRoles(
-          userId,
-          formData.role as UserRole,
-          selectedRoles,
-          currentUser?.id,
-        )
-        if (!roleSyncResult.success) {
-          console.warn('Multi-role sync warning:', roleSyncResult.error)
+        if (canManageMultiRole) {
+          const roleSyncResult = await setUserRoles(
+            userId,
+            formData.role as UserRole,
+            selectedRoles,
+            currentUser?.id,
+          )
+          if (!roleSyncResult.success) {
+            console.warn('Multi-role sync warning:', roleSyncResult.error)
+          }
         }
 
         toast.success('User created successfully!')
@@ -567,14 +573,16 @@ export default function UserFormModal({
           )
         }
 
-        const roleSyncResult = await setUserRoles(
-          user!.id,
-          formData.role as UserRole,
-          selectedRoles,
-          currentUser?.id,
-        )
-        if (!roleSyncResult.success) {
-          console.warn('Multi-role sync warning:', roleSyncResult.error)
+        if (canManageMultiRole) {
+          const roleSyncResult = await setUserRoles(
+            user!.id,
+            formData.role as UserRole,
+            selectedRoles,
+            currentUser?.id,
+          )
+          if (!roleSyncResult.success) {
+            console.warn('Multi-role sync warning:', roleSyncResult.error)
+          }
         }
 
         toast.success('User updated successfully!')
@@ -655,8 +663,9 @@ export default function UserFormModal({
                 </select>
               </div>
             )}
-            {/* Multi-Role Assignment */}
-            <div className="md:col-span-2 bg-gray-50 border border-gray-200 rounded-md p-2.5">
+            {/* Multi-Role Assignment (Admin Only) */}
+            {canManageMultiRole && (
+              <div className="md:col-span-2 bg-gray-50 border border-gray-200 rounded-md p-2.5">
               <label className="block text-xs font-medium text-gray-700 mb-1.5">
                 <Shield className="h-3 w-3 inline mr-1" />
                 Assigned Roles (Multi-Role Access)
@@ -700,6 +709,7 @@ export default function UserFormModal({
                 })}
               </div>
             </div>
+            )}
             {/* Email field - optional for business_admin in create mode */}
             {mode === 'create' && (
               <div>

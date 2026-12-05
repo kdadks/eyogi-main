@@ -496,51 +496,94 @@ export default function WebsiteAuthModal({
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-gradient-to-br from-black/70 via-black/60 to-black/70 backdrop-blur-md flex items-start sm:items-center justify-center z-[60] px-4 py-6 sm:py-4 overflow-y-auto animate-in fade-in duration-300">
-      <div className="max-w-md w-full my-auto animate-in zoom-in-95 slide-in-from-bottom-4 duration-300 max-h-[90vh] sm:max-h-[95vh] overflow-y-auto">
-        <Card className="shadow-2xl border border-orange-100/20 bg-white/98 backdrop-blur-xl rounded-xl sm:rounded-2xl overflow-hidden">
-          {/* Gradient Header Bar */}
-          <div className="h-1.5 bg-gradient-to-r from-orange-500 via-red-500 to-orange-500"></div>
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      className="fixed inset-0 bg-slate-950/60 backdrop-blur-md flex items-center justify-center z-[150] p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-300"
+    >
+      <div
+        className={`w-full my-auto animate-in zoom-in-95 slide-in-from-bottom-4 duration-300 ${
+          mode === 'signup' ? 'max-w-lg' : 'max-w-md'
+        }`}
+      >
+        <Card className="shadow-[0_25px_70px_-15px_rgba(0,0,0,0.35)] border border-orange-200/40 bg-white/98 backdrop-blur-xl rounded-2xl sm:rounded-3xl overflow-hidden flex flex-col max-h-[90vh]">
+          {/* Modern Gradient Accent Bar */}
+          <div className="h-1.5 bg-gradient-to-r from-orange-500 via-red-500 to-amber-500 shrink-0"></div>
 
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3 pt-4 sm:pt-6 px-4 sm:px-6">
-            <div className="flex-1 pr-2">
-              <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
-                {mode === 'signin'
-                  ? 'Welcome Back'
-                  : mode === 'forgot-password'
-                    ? 'Reset Password'
-                    : signupStep === 'child'
-                      ? 'Add Your Child'
-                      : signupStep === 'course'
-                        ? 'Choose a Course'
-                        : signupStep === 'complete'
-                          ? "You're All Set!"
-                          : 'Join Us'}
-              </h3>
-              <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                {mode === 'signin'
-                  ? 'Continue your learning journey'
-                  : mode === 'forgot-password'
-                    ? "We'll send you reset instructions"
-                    : signupStep === 'child'
-                      ? "Add your child's details (optional)"
-                      : signupStep === 'course'
-                        ? 'Pre-select a course to enroll in (optional)'
-                        : signupStep === 'complete'
-                          ? 'Your registration has been submitted'
-                          : 'Start your Vedic learning journey'}
-              </p>
+          <CardHeader className="bg-gradient-to-br from-orange-50/90 via-white to-amber-50/70 border-b border-orange-100/80 pb-4 pt-5 px-5 sm:px-6 shrink-0 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-100/80 text-orange-700 mb-1.5">
+                  eYogi Gurukul Portal
+                </span>
+                <h3 className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
+                  {mode === 'signin'
+                    ? 'Welcome Back'
+                    : mode === 'forgot-password'
+                      ? 'Reset Password'
+                      : signupStep === 'child'
+                        ? 'Add Your Child'
+                        : signupStep === 'course'
+                          ? 'Choose a Course'
+                          : signupStep === 'complete'
+                            ? "You're All Set!"
+                            : 'Create Your Account'}
+                </h3>
+                <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
+                  {mode === 'signin'
+                    ? 'Continue your learning journey'
+                    : mode === 'forgot-password'
+                      ? "We'll send you reset instructions"
+                      : signupStep === 'child'
+                        ? "Add your child's details (optional)"
+                        : signupStep === 'course'
+                          ? 'Pre-select a course to enroll in (optional)'
+                          : signupStep === 'complete'
+                            ? 'Your registration has been submitted'
+                            : 'Start your Vedic learning journey'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-full bg-white/80 border border-gray-200/80 hover:bg-orange-50 hover:border-orange-200 transition-all duration-200 text-gray-500 hover:text-orange-700 cursor-pointer touch-manipulation flex-shrink-0"
+                style={{ minWidth: '38px', minHeight: '38px' }}
+                aria-label="Close"
+              >
+                <XMarkIcon className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              onClick={onClose}
-              className="p-2 rounded-lg hover:bg-gray-100 transition-all duration-200 text-gray-400 hover:text-gray-600 hover:rotate-90 cursor-pointer touch-manipulation flex-shrink-0"
-              style={{ minWidth: '40px', minHeight: '40px' }}
-              aria-label="Close"
-            >
-              <XMarkIcon className="h-5 w-5 sm:h-6 sm:w-6" />
-            </button>
+
+            {/* Segmented Pill Mode Switcher */}
+            {(mode === 'signin' || (mode === 'signup' && signupStep === 'account')) && (
+              <div className="inline-flex p-1 rounded-full bg-gray-100/90 border border-gray-200/70 w-full">
+                <button
+                  type="button"
+                  onClick={() => setMode('signin')}
+                  className={`flex-1 py-1.5 px-3 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                    mode === 'signin'
+                      ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('signup')}
+                  className={`flex-1 py-1.5 px-3 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                    mode === 'signup'
+                      ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-sm'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Register
+                </button>
+              </div>
+            )}
           </CardHeader>
-          <CardContent className="px-4 sm:px-6 pb-4 sm:pb-6">
+          <CardContent className="px-5 sm:px-6 py-5 overflow-y-auto flex-1">
             {mode === 'signin' ? (
               <form
                 onSubmit={signInForm.handleSubmit(handleSignIn)}
@@ -1147,8 +1190,8 @@ export default function WebsiteAuthModal({
                                 {course.title}
                               </p>
                               <p className="text-xs text-gray-500">
-                                {(course as any).gurukul?.name
-                                  ? `${(course as any).gurukul.name} · `
+                                {(course as Course & { gurukul?: { name?: string } }).gurukul?.name
+                                  ? `${(course as Course & { gurukul?: { name?: string } }).gurukul?.name} · `
                                   : ''}
                                 {course.level}
                               </p>

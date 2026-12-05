@@ -16,6 +16,7 @@ interface ChildFormData {
   email?: string
   phone?: string
   consent_agreed?: boolean
+  selectedCourseId?: string
   address: {
     address_line_1: string
     address_line_2?: string
@@ -37,6 +38,14 @@ interface ParentInfo {
   phone?: string
 }
 
+interface CourseOption {
+  id: string
+  title: string
+  price?: number
+  duration?: string
+  level?: string
+}
+
 interface AddChildModalProps {
   isOpen: boolean
   onClose: () => void
@@ -46,6 +55,8 @@ interface AddChildModalProps {
   initialData?: ChildFormData // For edit mode
   isEditMode?: boolean
   childId?: string // Child's student_id for edit mode (to exclude from email uniqueness check)
+  availableCourses?: CourseOption[]
+  preselectedCourseId?: string
 }
 
 export default function AddChildModal({
@@ -57,6 +68,8 @@ export default function AddChildModal({
   initialData,
   isEditMode = false,
   childId,
+  availableCourses = [],
+  preselectedCourseId = '',
 }: AddChildModalProps) {
   // Helper function to format date for MM/DD/YYYY display
   const formatDateForDisplay = (dateString?: string): string => {
@@ -110,6 +123,7 @@ export default function AddChildModal({
     email: '',
     phone: '',
     consent_agreed: false,
+    selectedCourseId: preselectedCourseId || '',
     address: {
       address_line_1: '',
       address_line_2: '',
@@ -163,6 +177,7 @@ export default function AddChildModal({
         email: '',
         phone: '',
         consent_agreed: false,
+        selectedCourseId: preselectedCourseId || '',
         address: {
           address_line_1: parentInfo?.address?.street || '',
           address_line_2: '',
@@ -297,6 +312,10 @@ export default function AddChildModal({
         ...(isEditMode && formData.email ? { email: formData.email } : {}),
         // Pass consent flag through so caller can record consent after creating the child
         ...(isEditMode ? {} : { consent_agreed: !!formData.consent_agreed }),
+        // Pass optional course selection for single-flow add + enroll
+        ...(!isEditMode && formData.selectedCourseId
+          ? { selectedCourseId: formData.selectedCourseId }
+          : {}),
       }
       await onAddChild(dataToSubmit)
       // Reset form after successful submission
@@ -308,6 +327,7 @@ export default function AddChildModal({
         email: '',
         phone: '',
         consent_agreed: false,
+        selectedCourseId: preselectedCourseId || '',
         address: {
           address_line_1: parentInfo?.address?.street || '',
           address_line_2: '',
@@ -337,7 +357,7 @@ export default function AddChildModal({
   if (!isOpen) return null
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-[150]">
       <div className="bg-white rounded-lg shadow-xl w-full max-w-6xl h-auto max-h-[85vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
@@ -541,6 +561,38 @@ export default function AddChildModal({
                 </div>
               </div>
             </div>
+
+            {/* Optional Course Enrollment in Single Flow */}
+            {!isEditMode && availableCourses.length > 0 && (
+              <div className="bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-lg p-4">
+                <label
+                  htmlFor="add-child-course-select"
+                  className="block text-sm font-medium text-gray-800 mb-1.5"
+                >
+                  Enroll in a Course Now (Optional)
+                </label>
+                <select
+                  id="add-child-course-select"
+                  value={formData.selectedCourseId || ''}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, selectedCourseId: e.target.value }))
+                  }
+                  disabled={loading}
+                  className="w-full px-3 py-2 text-sm bg-white border border-orange-200 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="">-- Skip for now (add child only) --</option>
+                  {availableCourses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.title}
+                      {course.duration ? ` (${course.duration})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-600 mt-1">
+                  You can add your child and enroll them in a course in one step, or enroll later from My Children.
+                </p>
+              </div>
+            )}
 
             {/* Participation Consent — only required when adding a new child */}
             {!isEditMode && (

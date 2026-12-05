@@ -66,7 +66,7 @@ const RoleSwitcherDropdown: React.FC<RoleSwitcherDropdownProps> = ({
         className={
           isSidebar
             ? 'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-orange-200 bg-orange-50/70 text-xs font-medium text-orange-900 hover:bg-orange-100/80 transition-colors cursor-pointer'
-            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/25 backdrop-blur-md border border-white/40 text-xs font-medium text-gray-800 hover:bg-white/40 shadow-sm transition-all cursor-pointer'
+            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs xl:text-sm font-medium text-gray-700 hover:text-orange-700 hover:bg-orange-50 transition-all duration-200 cursor-pointer'
         }
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -84,7 +84,7 @@ const RoleSwitcherDropdown: React.FC<RoleSwitcherDropdownProps> = ({
         <div
           role="listbox"
           aria-label="Available roles"
-          className={`absolute z-50 mt-1.5 w-52 rounded-xl bg-white border border-gray-200 shadow-xl py-1.5 ${
+          className={`absolute z-[120] mt-2 w-52 rounded-2xl bg-white/95 backdrop-blur-xl border border-orange-200/80 shadow-xl py-1.5 ${
             isSidebar ? 'left-0 bottom-full mb-1.5 mt-0' : 'right-0'
           }`}
         >

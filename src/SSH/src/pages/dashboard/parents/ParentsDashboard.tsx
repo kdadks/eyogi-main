@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useWebsiteAuth } from '../../../contexts/WebsiteAuthContext'
+import { usePermissions } from '../../../contexts/PermissionContext'
+import { PortalPillNav } from '../../../components/dashboard/PortalPillNav'
 
 import toast from 'react-hot-toast'
 import {
@@ -28,10 +30,13 @@ import {
   ClockIcon,
   ArrowPathIcon,
   MagnifyingGlassIcon,
+  ChatBubbleLeftRightIcon,
 } from '@heroicons/react/24/outline'
 import { sanitizeHtml } from '../../../utils/sanitize'
 import { User, MapPin, X } from 'lucide-react'
 import AddChildModal from '../../../components/parents/AddChildModal'
+import StudentQuizzesAndBadges from '../../../components/quiz/StudentQuizzesAndBadges'
+import FeedbackHub from '../../../components/feedback/FeedbackHub'
 import ChatBotTrigger from '../../../components/chat/ChatBotTrigger'
 import ProfileEditModal from '../../../components/profile/ProfileEditModal'
 import { HelpButton, parentsDashboardHelpTopics } from '../../../components/help'
@@ -198,15 +203,20 @@ interface StatCard {
 }
 export default function ParentsDashboard() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { tab: routeTab } = useParams<{ tab?: string }>()
   const { show: showConfirmDialog, Dialog: ConfirmDialogModal } = useConfirmDialog()
-  const { user, canAccess } = useWebsiteAuth()
+  const { user } = useWebsiteAuth()
+  const { canAccess, isFeatureEnabled } = usePermissions()
+  const isEditProfileRoute = location.pathname.endsWith('/edit-profile')
   const validParentTabs = [
     'home',
     'children',
     'enrollments',
     'progress',
     'attendance',
+    'quizzes',
+    'feedback',
     'profile',
     'analytics',
   ] as const
@@ -227,10 +237,18 @@ export default function ParentsDashboard() {
   const [courses, setCourses] = useState<AvailableCourse[]>([])
   const [coursesLoading, setCoursesLoading] = useState(false)
   const [showAddChildModal, setShowAddChildModal] = useState(false)
+  const [preselectedCourseForAddChild, setPreselectedCourseForAddChild] = useState<string | null>(
+    null,
+  )
+  const [childForQuickEnroll, setChildForQuickEnroll] = useState<Child | null>(null)
   const [showEditChildModal, setShowEditChildModal] = useState(false)
   const [childToEdit, setChildToEdit] = useState<Child | null>(null)
   const [childFormLoading, setChildFormLoading] = useState(false)
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(isEditProfileRoute)
+
+  useEffect(() => {
+    setIsProfileModalOpen(isEditProfileRoute)
+  }, [isEditProfileRoute])
   const [showChildSelectionModal, setShowChildSelectionModal] = useState(false)
   const [selectedCourse, setSelectedCourse] = useState<AvailableCourse | null>(null)
   const [enrollmentLoading, setEnrollmentLoading] = useState(false)
@@ -607,6 +625,7 @@ export default function ParentsDashboard() {
     phone?: string
     address: AddressFormData
     consent_agreed?: boolean
+    selectedCourseId?: string
   }) => {
     if (!user?.id) {
       toast.error('User not authenticated')
@@ -663,11 +682,33 @@ export default function ParentsDashboard() {
         }
       }
 
+      // Enroll newly created child in selected course if chosen in single flow
+      let enrolledCourseTitle: string | null = null
+      if (childData.selectedCourseId && newChildProfile?.id) {
+        try {
+          await enrollInCourse(childData.selectedCourseId, newChildProfile.id)
+          const matchedCourse = courses.find((c) => c.id === childData.selectedCourseId)
+          enrolledCourseTitle = matchedCourse?.title || 'selected course'
+        } catch (enrollErr) {
+          console.error('Failed to enroll newly added child:', enrollErr)
+          const msg =
+            enrollErr instanceof Error
+              ? enrollErr.message
+              : 'Child was added, but course enrollment could not be completed yet.'
+          toast.error(`${childData.fullName} added. Enrollment note: ${msg}`, { duration: 5000 })
+        }
+      }
+
       // Reload children data to get the correct student_id and all fields
       await loadChildren()
 
       setShowAddChildModal(false)
-      toast.success(`${childData.fullName} has been added successfully!`)
+      setPreselectedCourseForAddChild(null)
+      if (enrolledCourseTitle) {
+        toast.success(`${childData.fullName} has been added and enrolled in ${enrolledCourseTitle}!`)
+      } else {
+        toast.success(`${childData.fullName} has been added successfully!`)
+      }
       loadParentData() // Refresh stats
     } catch {
       toast.error('Failed to add child. Please try again.')
@@ -683,11 +724,39 @@ export default function ParentsDashboard() {
       return
     }
     if (children.length === 0) {
-      toast.error('Please add a child first before enrolling in courses')
+      // Single-flow experience: open Add Child modal with this course preselected
+      setPreselectedCourseForAddChild(course.id)
+      setShowAddChildModal(true)
       return
     }
     setSelectedCourse(course)
     setShowChildSelectionModal(true)
+  }
+  const handleQuickEnrollChildInCourse = async (child: Child, course: AvailableCourse) => {
+    if (child.status !== 'active') {
+      toast.error(
+        `${child.full_name}'s account must be activated by the Gurukul admin before enrolling in courses. Please wait for account activation.`,
+        { duration: 5000 },
+      )
+      return
+    }
+
+    setEnrollmentLoading(true)
+    try {
+      await enrollInCourse(course.id, child.student_id)
+      toast.success(`${child.full_name} has been enrolled in ${course.title}!`)
+      await loadChildren()
+      setChildForQuickEnroll(null)
+    } catch (error) {
+      console.error('Enrollment error:', error)
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : 'Failed to enroll child in course. Please try again.'
+      toast.error(errorMessage)
+    } finally {
+      setEnrollmentLoading(false)
+    }
   }
   const handleChildSelection = async (childId: string) => {
     if (!selectedCourse) return
@@ -859,6 +928,22 @@ export default function ParentsDashboard() {
       available: canAccess('batches', 'read'),
     },
     {
+      id: 'quizzes',
+      name: 'Quizzes & Badges',
+      icon: AcademicCapIcon,
+      description: 'Quizzes, scores & motivation badges',
+      gradient: 'from-indigo-500 to-purple-600',
+      available: isFeatureEnabled('quiz_management'),
+    },
+    {
+      id: 'feedback',
+      name: 'Feedback',
+      icon: ChatBubbleLeftRightIcon,
+      description: 'Course feedback & reviews',
+      gradient: 'from-emerald-500 to-teal-600',
+      available: isFeatureEnabled('bidirectional_feedback'),
+    },
+    {
       id: 'analytics',
       name: 'Analytics',
       icon: TrophyIcon,
@@ -1020,6 +1105,7 @@ export default function ParentsDashboard() {
               <motion.button
                 onClick={() => {
                   setIsProfileModalOpen(true)
+                  navigate('/dashboard/parent/edit-profile')
                 }}
                 className="p-2 sm:p-3 rounded-lg sm:rounded-xl bg-white/60 hover:bg-white/80 backdrop-blur-sm border border-white/30 text-gray-700 transition-all duration-200 shadow-lg hover:shadow-xl cursor-pointer"
                 whileHover={{ scale: 1.05, y: -2 }}
@@ -1038,56 +1124,31 @@ export default function ParentsDashboard() {
             </div>
           </div>
 
-          {/* Enhanced Navigation Pills - Mobile Optimized */}
+          {/* Enhanced Navigation Pills - Pill Nav Bar Pattern */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.8 }}
             className="mt-3 sm:mt-4 lg:mt-8 w-full relative"
           >
-            {/* Scroll indicator for mobile */}
-            <div className="absolute right-0 top-0 bottom-0 w-12 bg-gradient-to-l from-gray-100 to-transparent pointer-events-none sm:hidden z-10 rounded-r-lg" />
-            <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent hover:scrollbar-thumb-gray-400">
-              <div className="flex gap-2 sm:gap-3 lg:gap-4 bg-white/50 backdrop-blur-sm p-2 sm:p-3 lg:p-4 rounded-lg sm:rounded-xl lg:rounded-2xl border border-white/20 shadow-lg min-w-min">
-                {tabs
-                  .filter((tab) => tab.available)
-                  .map((tab, index) => (
-                    <motion.button
-                      key={tab.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.9 + index * 0.1 }}
-                      whileHover={{ scale: 1.05, y: -2 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => {
-                        const nextTab = tab.id as ParentTab
-                        setActiveTab(nextTab)
-                        navigate(nextTab === 'home' ? '/dashboard/parent' : `/dashboard/parent/${nextTab}`)
-                        // Scroll to top of page
-                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                      }}
-                      title={tab.name}
-                      className={`relative flex items-center justify-center gap-2 px-3 sm:px-4 lg:px-5 py-2 sm:py-2.5 lg:py-3 rounded-lg sm:rounded-lg lg:rounded-xl font-semibold text-xs sm:text-sm lg:text-sm transition-all duration-300 cursor-pointer whitespace-nowrap min-h-[44px] ${
-                        activeTab === tab.id
-                          ? 'bg-gradient-to-r from-purple-500 to-pink-600 text-white shadow-lg transform scale-105'
-                          : 'text-gray-600 hover:text-gray-900 hover:bg-white/80 hover:shadow-md'
-                      }`}
-                    >
-                      <tab.icon className="h-4 w-4 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5 flex-shrink-0" />
-                      <span className="hidden sm:inline">{tab.name}</span>
-                      {tab.badge && (
-                        <motion.span
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center shadow-lg"
-                        >
-                          {tab.badge}
-                        </motion.span>
-                      )}
-                    </motion.button>
-                  ))}
-              </div>
-            </div>
+            <PortalPillNav
+              ariaLabel="Parent portal navigation"
+              activeId={activeTab}
+              onSelect={(id) => {
+                const nextTab = id as ParentTab
+                setActiveTab(nextTab)
+                navigate(nextTab === 'home' ? '/dashboard/parent' : `/dashboard/parent/${nextTab}`)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              items={tabs
+                .filter((tab) => tab.available)
+                .map((tab) => ({
+                  id: tab.id,
+                  name: tab.name,
+                  icon: tab.icon,
+                  badge: tab.badge ?? null,
+                }))}
+            />
           </motion.div>
         </div>
       </motion.div>
@@ -1156,6 +1217,13 @@ export default function ParentsDashboard() {
                   setSelectedChildForConsent(child)
                   setShowConsentModal(true)
                 }}
+                onNavigateTab={(tab) => {
+                  setActiveTab(tab)
+                  navigate(tab === 'home' ? '/dashboard/parent' : `/dashboard/parent/${tab}`)
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+                showQuizzes={isFeatureEnabled('quiz_management')}
+                showFeedback={isFeatureEnabled('bidirectional_feedback')}
               />
             )}
             {activeTab === 'children' && (
@@ -1177,11 +1245,38 @@ export default function ParentsDashboard() {
                   setSelectedChildForConsent(child)
                   setShowConsentModal(true)
                 }}
+                onEnrollChild={(child) => {
+                  if (user?.status !== 'active') {
+                    toast.error(
+                      'Your account must be activated by an admin before enrolling children in courses',
+                    )
+                    return
+                  }
+                  setChildForQuickEnroll(child)
+                }}
                 childConsents={childConsents}
                 childrenCertificates={childrenCertificates}
               />
             )}
-            {activeTab === 'enrollments' && <EnrollmentsTab children={children} />}
+            {activeTab === 'enrollments' && (
+              <EnrollmentsTab
+                children={children}
+                onQuickEnroll={() => {
+                  if (user?.status !== 'active') {
+                    toast.error(
+                      'Your account must be activated by an admin before enrolling children in courses',
+                    )
+                    return
+                  }
+                  if (children.length === 0) {
+                    setShowAddChildModal(true)
+                    return
+                  }
+                  setChildForQuickEnroll(children[0])
+                }}
+                onBrowseCourses={() => setActiveTab('home')}
+              />
+            )}
             {activeTab === 'progress' && (
               <ProgressTab
                 children={children}
@@ -1216,8 +1311,37 @@ export default function ParentsDashboard() {
               </div>
             )}
             {activeTab === 'analytics' && <AnalyticsTab children={children} stats={stats} />}
+            {activeTab === 'quizzes' && isFeatureEnabled('quiz_management') && (
+              <StudentQuizzesAndBadges
+                studentIds={children.map((c) => c.student_id)}
+                enrolledCourseIds={Array.from(
+                  new Set(
+                    children.flatMap((c) => (c.enrolled_courses || []).map((course) => course.id)),
+                  ),
+                )}
+              />
+            )}
+            {activeTab === 'feedback' && isFeatureEnabled('bidirectional_feedback') && (
+              <FeedbackHub
+                mode="parent"
+                childIds={children.map((c) => c.student_id)}
+                enrolledCourseIds={Array.from(
+                  new Set(
+                    children.flatMap((c) => (c.enrolled_courses || []).map((course) => course.id)),
+                  ),
+                )}
+              />
+            )}
             {activeTab === 'profile' && (
-              <ProfileTab user={user} parentProfile={parentProfile} children={children} />
+              <ProfileTab
+                user={user}
+                parentProfile={parentProfile}
+                children={children}
+                onOpenEditProfile={() => {
+                  setIsProfileModalOpen(true)
+                  navigate('/dashboard/parent/edit-profile')
+                }}
+              />
             )}
           </motion.div>
         </AnimatePresence>
@@ -1226,8 +1350,13 @@ export default function ParentsDashboard() {
       {showAddChildModal && (
         <AddChildModal
           isOpen={showAddChildModal}
-          onClose={() => setShowAddChildModal(false)}
+          onClose={() => {
+            setShowAddChildModal(false)
+            setPreselectedCourseForAddChild(null)
+          }}
           onAddChild={handleAddChild}
+          availableCourses={courses}
+          preselectedCourseId={preselectedCourseForAddChild || undefined}
           parentInfo={{
             address: {
               street: parentProfile?.address_line_1 || '',
@@ -1282,7 +1411,12 @@ export default function ParentsDashboard() {
       {isProfileModalOpen && user && parentProfile && (
         <ProfileEditModal
           isOpen={isProfileModalOpen}
-          onClose={() => setIsProfileModalOpen(false)}
+          onClose={() => {
+            setIsProfileModalOpen(false)
+            if (isEditProfileRoute) {
+              navigate('/dashboard/parent')
+            }
+          }}
           user={
             {
               ...user,
@@ -1323,7 +1457,7 @@ export default function ParentsDashboard() {
       )}
       {/* Child Selection Modal for Course Enrollment */}
       {showChildSelectionModal && selectedCourse && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[150] p-4">
           <motion.div
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -1481,6 +1615,110 @@ export default function ParentsDashboard() {
           </motion.div>
         </div>
       )}
+      {/* Quick Enroll Modal for Already-Added Child */}
+      {childForQuickEnroll && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[150] p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="bg-white rounded-2xl p-6 max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">
+                  Enroll {childForQuickEnroll.full_name} in a Course
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Choose an available course to enroll immediately
+                </p>
+              </div>
+              <button
+                onClick={() => setChildForQuickEnroll(null)}
+                className="text-gray-400 hover:text-gray-700 p-1 cursor-pointer"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            {children.length > 1 && (
+              <div className="mb-4">
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Switch Child
+                </label>
+                <select
+                  value={childForQuickEnroll.student_id}
+                  onChange={(e) => {
+                    const next = children.find((c) => c.student_id === e.target.value)
+                    if (next) setChildForQuickEnroll(next)
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500"
+                >
+                  {children.map((c) => (
+                    <option key={c.student_id} value={c.student_id}>
+                      {c.full_name} ({c.status === 'active' ? 'Active' : 'Pending Activation'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+              {(() => {
+                const enrolledIds = new Set(
+                  (childForQuickEnroll.enrolled_courses || []).map((c) => c.id),
+                )
+                const availableForChild = courses.filter((c) => !enrolledIds.has(c.id))
+                if (availableForChild.length === 0) {
+                  return (
+                    <div className="text-center py-8 text-sm text-gray-500">
+                      {courses.length === 0
+                        ? 'No courses are currently available.'
+                        : `${childForQuickEnroll.full_name} is already enrolled in all available courses!`}
+                    </div>
+                  )
+                }
+                return availableForChild.map((course) => (
+                  <div
+                    key={course.id}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-semibold text-sm text-gray-900 truncate">
+                        {course.title}
+                      </h4>
+                      <p className="text-xs text-gray-600">
+                        {course.subject} • {course.difficulty} • {formatCurrency(course.price)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={enrollmentLoading || childForQuickEnroll.status !== 'active'}
+                      onClick={() => handleQuickEnrollChildInCourse(childForQuickEnroll, course)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                    >
+                      {enrollmentLoading ? 'Enrolling...' : 'Enroll'}
+                    </button>
+                  </div>
+                ))
+              })()}
+            </div>
+
+            {childForQuickEnroll.status !== 'active' && (
+              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                This child account is pending admin activation before enrollment can complete.
+              </div>
+            )}
+          </motion.div>
+        </div>
+      )}
       {/* Chat Bot */}
       <ChatBotTrigger />
       {ConfirmDialogModal}
@@ -1500,6 +1738,9 @@ function HomeTab({
   onViewAllCourses,
   childConsents,
   onGiveConsent,
+  onNavigateTab,
+  showQuizzes,
+  showFeedback,
 }: {
   stats: ParentStats
   children: Child[]
@@ -1512,6 +1753,9 @@ function HomeTab({
   onViewAllCourses: () => void
   childConsents: Map<string, StudentConsent>
   onGiveConsent: (child: Child) => void
+  onNavigateTab: (tab: 'home' | 'children' | 'enrollments' | 'progress' | 'attendance' | 'quizzes' | 'feedback' | 'profile' | 'analytics') => void
+  showQuizzes: boolean
+  showFeedback: boolean
 }) {
   const [courseSearch, setCourseSearch] = useState('')
   const filteredCourses = useMemo(() => {
@@ -1637,26 +1881,26 @@ function HomeTab({
               whileTap={{ scale: 0.95 }}
               className="group h-full"
             >
-              <div className="bg-white/80 backdrop-blur-sm border-white/20 shadow-xl hover:shadow-2xl transition-all duration-500 overflow-hidden relative rounded-lg sm:rounded-xl p-3 sm:p-4 lg:p-8 h-full flex flex-col">
+              <div className="bg-white/90 backdrop-blur-sm border border-gray-200/70 shadow-md hover:shadow-lg transition-all duration-300 overflow-hidden relative rounded-xl p-3.5 sm:p-4 h-full flex flex-col">
                 <div
                   className={`absolute inset-0 bg-gradient-to-br ${stat.bgGradient} opacity-10 group-hover:opacity-20 transition-opacity duration-300`}
                 />
                 <div className="relative flex-1 flex flex-col">
-                  <div className="flex items-start sm:items-center justify-between gap-2 flex-1">
-                    <div className="space-y-2 sm:space-y-3 min-w-0">
-                      <p className="text-gray-600 text-xs sm:text-sm font-semibold uppercase tracking-wider">
+                  <div className="flex items-center justify-between gap-2 flex-1">
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">
                         {stat.title}
                       </p>
                       <motion.p
                         initial={{ scale: 0.8 }}
                         animate={{ scale: 1 }}
                         transition={{ delay: stat.delay + 0.2 }}
-                        className="text-lg sm:text-2xl lg:text-3xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent"
+                        className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent"
                       >
                         {stat.value}
                         {stat.suffix || ''}
                       </motion.p>
-                      <p className="text-xs sm:text-sm text-gray-500 truncate">
+                      <p className="text-[11px] text-gray-500 truncate">
                         {stat.description}
                       </p>
                     </div>
@@ -1803,36 +2047,77 @@ function HomeTab({
             </motion.div>
           )}
           {/* Quick Actions */}
-          {canAccess('students', 'update') && (
+          {(canAccess('students', 'update') || showQuizzes || showFeedback) && (
             <motion.div
-              className="bg-white/80 backdrop-blur-sm border-white/20 shadow-xl hover:shadow-2xl transition-all duration-500 overflow-hidden relative rounded-xl p-6"
+              className="bg-white/90 backdrop-blur-md border border-gray-200/70 shadow-md hover:shadow-lg transition-all duration-300 overflow-hidden relative rounded-2xl p-4 sm:p-5"
               initial={{ x: 50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               transition={{ duration: 0.6, delay: 0.5 }}
             >
-              <div className="absolute inset-0 bg-gradient-to-br from-green-500/10 to-teal-600/10 opacity-50" />
+              <div className="absolute inset-0 bg-gradient-to-br from-orange-500/5 via-purple-500/5 to-teal-500/5 pointer-events-none" />
               <div className="relative">
-                <h3 className="text-lg font-semibold text-gray-900 mb-6 flex items-center">
-                  <StarIcon className="h-6 w-6 mr-3 text-yellow-500" />
-                  Quick Actions
+                <h3 className="text-base font-bold text-gray-900 mb-3.5 flex items-center">
+                  <StarIcon className="h-5 w-5 mr-2 text-orange-500" />
+                  Quick Actions &amp; Learning Tools
                 </h3>
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {canAccess('students', 'update') && (
+                    <motion.button
+                      type="button"
+                      onClick={onAddChild}
+                      className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-br from-purple-500 to-pink-600 text-white shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer text-left"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      <UserPlusIcon className="h-5 w-5 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs sm:text-sm">Add New Child</div>
+                        <div className="text-[11px] text-white/85 truncate">Register &amp; enroll</div>
+                      </div>
+                    </motion.button>
+                  )}
+                  {showQuizzes && (
+                    <motion.button
+                      type="button"
+                      onClick={() => onNavigateTab('quizzes')}
+                      className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer text-left"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      <AcademicCapIcon className="h-5 w-5 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs sm:text-sm">Quizzes &amp; Badges</div>
+                        <div className="text-[11px] text-white/85 truncate">Scores &amp; attempts</div>
+                      </div>
+                    </motion.button>
+                  )}
+                  {showFeedback && (
+                    <motion.button
+                      type="button"
+                      onClick={() => onNavigateTab('feedback')}
+                      className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer text-left"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                    >
+                      <ChatBubbleLeftRightIcon className="h-5 w-5 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-xs sm:text-sm">Course Feedback</div>
+                        <div className="text-[11px] text-white/85 truncate">Reviews &amp; evaluations</div>
+                      </div>
+                    </motion.button>
+                  )}
                   <motion.button
-                    onClick={onAddChild}
-                    className="w-full flex items-center space-x-4 p-4 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white hover:from-purple-600 hover:to-pink-700 transition-all duration-300 shadow-lg hover:shadow-xl cursor-pointer"
-                    whileHover={{ scale: 1.02, y: -2 }}
+                    type="button"
+                    onClick={() => onNavigateTab('progress')}
+                    className="flex items-center gap-3 p-3 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer text-left"
+                    whileHover={{ scale: 1.02, y: -1 }}
                     whileTap={{ scale: 0.98 }}
                   >
-                    <UserPlusIcon className="h-6 w-6" />
-                    <span className="font-semibold">Add New Child</span>
-                  </motion.button>
-                  <motion.button
-                    className="w-full flex items-center space-x-4 p-4 rounded-xl bg-white/60 hover:bg-white/80 border border-white/30 text-gray-700 hover:text-gray-900 transition-all duration-300 cursor-pointer"
-                    whileHover={{ scale: 1.02, y: -2 }}
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    <ChartBarIcon className="h-6 w-6" />
-                    <span className="font-semibold">View Reports</span>
+                    <ChartBarIcon className="h-5 w-5 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-xs sm:text-sm">Progress Reports</div>
+                      <div className="text-[11px] text-white/85 truncate">Learning milestones</div>
+                    </div>
                   </motion.button>
                 </div>
               </div>
@@ -2006,6 +2291,7 @@ function ChildrenTab({
   onEditChild,
   onDeleteChild,
   onManageConsent,
+  onEnrollChild,
   childConsents,
   childrenCertificates,
 }: {
@@ -2015,6 +2301,7 @@ function ChildrenTab({
   onEditChild: (childId: string) => void
   onDeleteChild: (childId: string) => void
   onManageConsent: (child: Child) => void
+  onEnrollChild: (child: Child) => void
   childConsents: Map<string, StudentConsent>
   childrenCertificates: { childId: string; childName: string; certificates: any[] }[]
 }) {
@@ -2355,6 +2642,21 @@ function ChildrenTab({
                     </div>
                   )}
                 </div>
+
+                {/* Quick Enroll Action */}
+                <button
+                  type="button"
+                  onClick={() => onEnrollChild(child)}
+                  disabled={!isAccountActive}
+                  className={`w-full mt-2 py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all duration-200 ${
+                    isAccountActive
+                      ? 'bg-gradient-to-r from-orange-500 to-red-500 text-white hover:from-orange-600 hover:to-red-600 shadow-sm cursor-pointer'
+                      : 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                  }`}
+                >
+                  <BookOpenIcon className="h-4 w-4" />
+                  <span>Enroll in Course</span>
+                </button>
               </div>
             </div>
           </motion.div>
@@ -2364,7 +2666,15 @@ function ChildrenTab({
   )
 }
 // Enrollments Tab Component
-function EnrollmentsTab({ children }: { children: Child[] }) {
+function EnrollmentsTab({
+  children,
+  onQuickEnroll,
+  onBrowseCourses,
+}: {
+  children: Child[]
+  onQuickEnroll: () => void
+  onBrowseCourses: () => void
+}) {
   const allEnrollments = children.flatMap((child) =>
     (child.enrolled_courses || []).map((course: Course) => ({
       ...course,
@@ -2374,13 +2684,23 @@ function EnrollmentsTab({ children }: { children: Child[] }) {
   )
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base sm:text-lg lg:text-2xl font-bold text-gray-900">
-          Course Enrollments
-        </h2>
-        <div className="text-xs sm:text-sm text-gray-600">
-          {allEnrollments.length} enrollment{allEnrollments.length !== 1 ? 's' : ''} total
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-base sm:text-lg lg:text-2xl font-bold text-gray-900">
+            Course Enrollments
+          </h2>
+          <div className="text-xs sm:text-sm text-gray-600">
+            {allEnrollments.length} enrollment{allEnrollments.length !== 1 ? 's' : ''} total
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={onQuickEnroll}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 shadow-sm transition-all cursor-pointer"
+        >
+          <BookOpenIcon className="h-4 w-4" />
+          <span>{children.length === 0 ? 'Add Child & Enroll' : 'Enroll a Child'}</span>
+        </button>
       </div>
 
       {allEnrollments.length > 0 ? (
@@ -2486,9 +2806,22 @@ function EnrollmentsTab({ children }: { children: Child[] }) {
           <BookOpenIcon className="h-16 w-16 text-gray-400 mx-auto mb-4" />
           <h3 className="text-lg font-medium text-gray-900 mb-2">No Course Enrollments</h3>
           <p className="text-gray-600 mb-4">Your children haven't enrolled in any courses yet.</p>
-          <p className="text-sm text-gray-500">
-            Visit the course catalog to get started with learning!
-          </p>
+          <div className="flex items-center justify-center gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={onQuickEnroll}
+              className="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 shadow-sm cursor-pointer"
+            >
+              {children.length === 0 ? 'Add Child & Enroll Now' : 'Enroll a Child Now'}
+            </button>
+            <button
+              type="button"
+              onClick={onBrowseCourses}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 cursor-pointer"
+            >
+              Browse Course Catalog
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -3113,10 +3446,12 @@ function ProfileTab({
   user,
   parentProfile,
   children,
+  onOpenEditProfile,
 }: {
   user: { id: string; email: string; full_name: string; role: string } | null
   parentProfile: ParentProfile | null
   children: Child[]
+  onOpenEditProfile?: () => void
 }) {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false)
 
@@ -3172,7 +3507,13 @@ function ProfileTab({
             </h3>
           </div>
           <button
-            onClick={() => setIsProfileModalOpen(true)}
+            onClick={() => {
+              if (onOpenEditProfile) {
+                onOpenEditProfile()
+              } else {
+                setIsProfileModalOpen(true)
+              }
+            }}
             className="bg-gradient-to-r from-pink-500 to-rose-500 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg hover:shadow-lg transition-all duration-300 flex items-center gap-1 sm:gap-2 text-xs sm:text-sm whitespace-nowrap cursor-pointer"
           >
             <span>✏️</span>

@@ -116,6 +116,55 @@ export default function HeaderMenuManagement() {
     isDeleting: false,
   })
 
+  // Built-in header options so admins can manage Live Schedule, Gurus, Main Site, Sign In, and Register Now
+  const BUILTIN_HEADER_ITEMS: Array<{
+    title: string
+    url: string
+    icon: string
+    builtInKey: string
+  }> = [
+    { title: 'Live Schedule', url: '/schedule', icon: 'Calendar', builtInKey: 'live-schedule' },
+    { title: 'Gurus', url: '/gurus', icon: 'Users', builtInKey: 'gurus' },
+    { title: '← eYogi Gurukul', url: '#main-site', icon: 'Home', builtInKey: 'main-site' },
+    { title: 'Sign In', url: '#signin', icon: 'Lock', builtInKey: 'auth-signin' },
+    { title: 'Register Now', url: '#signup', icon: 'User', builtInKey: 'auth-signup' },
+  ]
+
+  const syncBuiltInHeaderItems = async (existingItems: MenuItemType[], showToast = true) => {
+    const existingUrls = new Set(existingItems.map((i) => (i.url || i.href || '').trim()))
+    const existingBuiltInKeys = new Set(
+      existingItems.map((i) => String(i.metadata?.builtInKey || '')).filter(Boolean),
+    )
+    const missing = BUILTIN_HEADER_ITEMS.filter(
+      (b) => !existingUrls.has(b.url) && !existingBuiltInKeys.has(b.builtInKey),
+    )
+    if (missing.length === 0) {
+      if (showToast) toast.info('All built-in header options are already in the list')
+      return false
+    }
+    const maxSort = existingItems.reduce((m, i) => Math.max(m, i.sortOrder || 0), -1)
+    let offset = 1
+    for (const item of missing) {
+      await createMenuItemInDB({
+        title: item.title,
+        label: item.title,
+        type: 'custom',
+        url: item.url,
+        href: item.url,
+        icon: item.icon,
+        menu: 'header',
+        isActive: true,
+        sortOrder: maxSort + offset,
+        metadata: { builtInKey: item.builtInKey },
+      })
+      offset += 1
+    }
+    if (showToast) {
+      toast.success(`Added ${missing.length} built-in header option(s)`)
+    }
+    return true
+  }
+
   // Load menu items from database
   useEffect(() => {
     loadMenuItems()
@@ -126,8 +175,24 @@ export default function HeaderMenuManagement() {
     setLoading(true)
     try {
       // Load both header (parent) and header-child items
-      const parentItems = await getMenuItemsFromDB('header')
+      let parentItems = await getMenuItemsFromDB('header')
       const childItems = await getMenuItemsFromDB('header-child')
+
+      // Seed missing built-in header items once if none of them have been added yet
+      const hasAnyBuiltIn = parentItems.some((p) =>
+        BUILTIN_HEADER_ITEMS.some(
+          (b) =>
+            p.metadata?.builtInKey === b.builtInKey ||
+            (b.url !== '#main-site' && (p.url || p.href) === b.url),
+        ),
+      )
+      if (!hasAnyBuiltIn) {
+        const seeded = await syncBuiltInHeaderItems(parentItems, false)
+        if (seeded) {
+          parentItems = await getMenuItemsFromDB('header')
+        }
+      }
+
       const allItems = [...parentItems, ...childItems]
 
       // Check for items that have parentMenuId but wrong menu field
@@ -505,7 +570,7 @@ export default function HeaderMenuManagement() {
   return (
     <div className="space-y-6">
       {/* Statistics Cards and Add Button */}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg border border-blue-200 p-3">
           <div className="text-xs font-medium text-blue-700">Total Items</div>
           <div className="mt-1 text-lg font-bold text-blue-900">{stats.totalItems}</div>
@@ -519,8 +584,19 @@ export default function HeaderMenuManagement() {
           <div className="mt-1 text-lg font-bold text-blue-900">{stats.parentItems}</div>
         </div>
         <Button
+          type="button"
+          variant="outline"
+          onClick={async () => {
+            const added = await syncBuiltInHeaderItems(menuItems, true)
+            if (added) await loadMenuItems()
+          }}
+          className="flex items-center justify-center border-orange-300 text-orange-700 hover:bg-orange-50 rounded-lg font-medium cursor-pointer text-xs"
+        >
+          <span>Sync Built-in Options</span>
+        </Button>
+        <Button
           onClick={handleAddItem}
-          className="flex items-center justify-center space-x-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium cursor-pointer col-span-1"
+          className="flex items-center justify-center space-x-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium cursor-pointer"
         >
           <PlusIcon className="w-5 h-5" />
           <span>Add</span>

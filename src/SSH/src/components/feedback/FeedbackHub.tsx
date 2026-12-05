@@ -9,8 +9,9 @@ import {
   submitStudentCourseFeedback,
 } from '../../lib/api/feedback'
 import { getBatches } from '../../lib/api/batches'
-import { getCourses } from '../../lib/api/courses'
+import { getCourses, getTeacherCourses } from '../../lib/api/courses'
 import { getAllUsers } from '../../lib/api/users'
+import { supabaseAdmin } from '../../lib/supabase'
 import { useSupabaseAuth } from '../../hooks/useSupabaseAuth'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
 import { Button } from '../ui/Button'
@@ -20,9 +21,14 @@ import { Badge } from '../ui/Badge'
 interface FeedbackHubProps {
   mode?: 'admin' | 'teacher' | 'student' | 'parent'
   childIds?: string[]
+  enrolledCourseIds?: string[]
 }
 
-export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubProps) {
+export default function FeedbackHub({
+  mode = 'admin',
+  childIds,
+  enrolledCourseIds,
+}: FeedbackHubProps) {
   const { profile: adminProfile } = useSupabaseAuth()
   const { user: websiteUser } = useWebsiteAuth()
   const currentUserId = adminProfile?.id || websiteUser?.id || ''
@@ -52,19 +58,131 @@ export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubPro
 
   const loadData = useCallback(async () => {
     setLoading(true)
+    if (mode === 'parent') {
+      const hasChildren = Boolean(childIds && childIds.length > 0)
+      if (!hasChildren) {
+        setStudentFeedback([])
+        setParentFeedback([])
+        setBatches([])
+        setCourses([])
+        setLoading(false)
+        return
+      }
+
+      const allowedCourseIds = new Set<string>(enrolledCourseIds || [])
+      const allowedBatchIds = new Set<string>()
+      const [{ data: enrollmentRows }, { data: batchStudentRows }] = await Promise.all([
+        supabaseAdmin
+          .from('enrollments')
+          .select('course_id, status')
+          .in('student_id', childIds!)
+          .not('status', 'in', '(rejected,cancelled)'),
+        supabaseAdmin
+          .from('batch_students')
+          .select('batch_id, batches(course_id)')
+          .in('student_id', childIds!),
+      ])
+
+      ;(enrollmentRows || []).forEach((row: { course_id?: string | null }) => {
+        if (row.course_id) allowedCourseIds.add(row.course_id)
+      })
+      ;(batchStudentRows || []).forEach(
+        (row: {
+          batch_id?: string | null
+          batches?: { course_id?: string | null } | Array<{ course_id?: string | null }> | null
+        }) => {
+          if (row.batch_id) allowedBatchIds.add(row.batch_id)
+          const b = Array.isArray(row.batches) ? row.batches[0] : row.batches
+          if (b?.course_id) allowedCourseIds.add(b.course_id)
+        },
+      )
+
+      const [sfList, pfList, batchList, courseRes] = await Promise.all([
+        getStudentCourseFeedbackList({ student_ids: childIds }),
+        getParentCourseFeedbackList({ parent_id: currentUserId }),
+        getBatches(),
+        getCourses(),
+      ])
+
+      const scopedCourses = (courseRes.courses || []).filter((c) => allowedCourseIds.has(c.id))
+      const scopedBatches = batchList.filter(
+        (b) => allowedBatchIds.has(b.id) || allowedCourseIds.has(b.course_id),
+      )
+      setStudentFeedback(sfList.filter((f) => allowedCourseIds.has(f.course_id)))
+      setParentFeedback(pfList.filter((f) => allowedCourseIds.has(f.course_id)))
+      setBatches(scopedBatches)
+      setCourses(scopedCourses)
+      setLoading(false)
+      return
+    }
+
+    if (mode === 'teacher') {
+      if (!currentUserId) {
+        setStudentFeedback([])
+        setParentFeedback([])
+        setBatches([])
+        setCourses([])
+        setStudents([])
+        setLoading(false)
+        return
+      }
+
+      const [assignedCourses, allBatches, sfList, pfList, users] = await Promise.all([
+        getTeacherCourses(currentUserId),
+        getBatches(),
+        getStudentCourseFeedbackList({ teacher_id: currentUserId }),
+        getParentCourseFeedbackList(),
+        getAllUsers(),
+      ])
+
+      const assignedCourseIds = new Set(assignedCourses.map((c) => c.id))
+      const scopedBatches = allBatches.filter(
+        (b) => b.teacher_id === currentUserId || assignedCourseIds.has(b.course_id),
+      )
+      const scopedBatchIds = new Set(scopedBatches.map((b) => b.id))
+
+      // Restrict student dropdown to students enrolled in teacher's assigned courses or batches
+      const enrolledStudentIds = new Set<string>()
+      if (assignedCourseIds.size > 0 || scopedBatchIds.size > 0) {
+        const [{ data: courseEnr }, { data: batchStu }] = await Promise.all([
+          assignedCourseIds.size > 0
+            ? supabaseAdmin
+                .from('enrollments')
+                .select('student_id')
+                .in('course_id', Array.from(assignedCourseIds))
+                .not('status', 'in', '(rejected,cancelled)')
+            : Promise.resolve({ data: [] }),
+          scopedBatchIds.size > 0
+            ? supabaseAdmin
+                .from('batch_students')
+                .select('student_id')
+                .in('batch_id', Array.from(scopedBatchIds))
+            : Promise.resolve({ data: [] }),
+        ])
+        ;(courseEnr || []).forEach((r: { student_id?: string | null }) => {
+          if (r.student_id) enrolledStudentIds.add(r.student_id)
+        })
+        ;(batchStu || []).forEach((r: { student_id?: string | null }) => {
+          if (r.student_id) enrolledStudentIds.add(r.student_id)
+        })
+      }
+
+      setCourses(assignedCourses)
+      setBatches(scopedBatches)
+      setStudentFeedback(sfList.filter((f) => assignedCourseIds.has(f.course_id)))
+      setParentFeedback(
+        pfList.filter((f) => assignedCourseIds.has(f.course_id) || scopedBatchIds.has(f.batch_id)),
+      )
+      setStudents(users.filter((u) => u.role === 'student' && enrolledStudentIds.has(u.id)))
+      setLoading(false)
+      return
+    }
+
     const [sfList, pfList, batchList, courseRes] = await Promise.all([
       mode === 'student'
         ? getStudentCourseFeedbackList({ student_id: currentUserId })
-        : mode === 'parent'
-          ? getStudentCourseFeedbackList(childIds?.length ? { student_ids: childIds } : {})
-          : mode === 'teacher'
-            ? getStudentCourseFeedbackList({ teacher_id: currentUserId })
-            : getStudentCourseFeedbackList(),
-      mode === 'parent'
-        ? getParentCourseFeedbackList({ parent_id: currentUserId })
-        : mode === 'student'
-          ? Promise.resolve([])
-          : getParentCourseFeedbackList(),
+        : getStudentCourseFeedbackList(),
+      mode === 'student' ? Promise.resolve([]) : getParentCourseFeedbackList(),
       getBatches(),
       getCourses(),
     ])
@@ -73,12 +191,12 @@ export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubPro
     setBatches(batchList)
     setCourses(courseRes.courses || [])
 
-    if (mode === 'admin' || mode === 'teacher') {
+    if (mode === 'admin') {
       const users = await getAllUsers()
       setStudents(users.filter((u) => u.role === 'student'))
     }
     setLoading(false)
-  }, [mode, currentUserId, childIds])
+  }, [mode, currentUserId, childIds, enrolledCourseIds])
 
   useEffect(() => {
     loadData()
@@ -88,6 +206,10 @@ export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubPro
     e.preventDefault()
     if (!batchId || !courseId || !studentId || !comments.trim()) {
       toast.error('Please select batch, course, student, and enter comments.')
+      return
+    }
+    if (mode === 'teacher' && !courses.some((c) => c.id === courseId)) {
+      toast.error('You can only submit feedback for courses assigned to you.')
       return
     }
     setSubmitting(true)
@@ -117,6 +239,10 @@ export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubPro
     e.preventDefault()
     if (!batchId || !courseId || !parentText.trim()) {
       toast.error('Please select batch, course, and enter your feedback.')
+      return
+    }
+    if (mode === 'parent' && !courses.some((c) => c.id === courseId)) {
+      toast.error('You can only submit feedback for courses your children are enrolled in.')
       return
     }
     setSubmitting(true)
@@ -246,6 +372,11 @@ export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubPro
             <CardTitle className="text-base">Submit Course &amp; Teacher Feedback</CardTitle>
           </CardHeader>
           <CardContent>
+            {courses.length === 0 ? (
+              <p className="text-sm text-gray-500">
+                Your children must be enrolled in at least one course before you can submit course feedback.
+              </p>
+            ) : (
             <form onSubmit={handleParentSubmit} className="space-y-3 text-sm">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <select
@@ -319,6 +450,7 @@ export default function FeedbackHub({ mode = 'admin', childIds }: FeedbackHubPro
                 {submitting ? 'Submitting...' : 'Submit Course Feedback'}
               </Button>
             </form>
+            )}
           </CardContent>
         </Card>
       )}

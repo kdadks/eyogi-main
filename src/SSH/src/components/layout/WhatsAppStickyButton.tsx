@@ -1,9 +1,12 @@
 import React from 'react'
+import { useLocation } from 'react-router-dom'
 import FeatureGate from '../common/FeatureGate'
 
 const DEFAULT_WHATSAPP_NUMBER = '353894378148'
 
 export const WhatsAppStickyButton: React.FC = () => {
+  const location = useLocation()
+  const isDashboard = location.pathname.startsWith('/dashboard')
   const rawNumber = (
     import.meta.env.VITE_WHATSAPP_NUMBER || DEFAULT_WHATSAPP_NUMBER
   ).replace(/[^\d]/g, '')
@@ -20,7 +23,9 @@ export const WhatsAppStickyButton: React.FC = () => {
         rel="noopener noreferrer"
         aria-label="Chat with us on WhatsApp"
         title="Chat with us on WhatsApp (+353 89 4378148)"
-        className="fixed bottom-6 right-6 z-50 group flex items-center justify-center w-14 h-14 rounded-full bg-[#25D366] text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-green-300"
+        className={`fixed right-6 z-50 group flex items-center justify-center w-14 h-14 rounded-full bg-[#25D366] text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-4 focus:ring-green-300 ${
+          isDashboard ? 'bottom-24 sm:bottom-20 sm:right-4' : 'bottom-6'
+        }`}
       >
         <span
           aria-hidden="true"

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
+import { usePermissions } from '../../contexts/PermissionContext'
+import { PortalPillNav } from '../../components/dashboard/PortalPillNav'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -62,6 +64,8 @@ import toast from 'react-hot-toast'
 import ProfileEditModal from '../../components/profile/ProfileEditModal'
 import DashboardComplianceSection from '../../components/compliance/DashboardComplianceSection'
 import AttendanceManagement from '../../components/admin/AttendanceManagement'
+import QuizManager from '../../components/quiz/QuizManager'
+import FeedbackHub from '../../components/feedback/FeedbackHub'
 import ConsentStatusBadge from '../../components/consent/ConsentStatusBadge'
 import ConsentAuditModal from '../../components/consent/ConsentAuditModal'
 import { getStudentsConsent, getStudentConsent, StudentConsent } from '../../lib/api/consent'
@@ -106,6 +110,7 @@ import {
   PencilIcon,
   CalendarIcon,
   ExclamationTriangleIcon,
+  ChatBubbleLeftRightIcon,
 } from '@heroicons/react/24/outline'
 const courseSchema = z.object({
   gurukul_id: z.string().min(1, 'Please select a Gurukul'),
@@ -169,6 +174,7 @@ const generateSlug = (text: string): string => {
 
 export default function TeacherDashboard() {
   const { user, canAccess } = useWebsiteAuth()
+  const { isFeatureEnabled } = usePermissions()
 
   const [courses, setCourses] = useState<Course[]>([])
   const [enrollments, setEnrollments] = useState<Enrollment[]>([])
@@ -200,8 +206,10 @@ export default function TeacherDashboard() {
     'students',
     'certificates',
     'batches',
-    'analytics',
     'attendance',
+    'quizzes',
+    'feedback',
+    'analytics',
     'settings',
   ] as const
   type TeacherTab = (typeof validTabs)[number]
@@ -1651,9 +1659,39 @@ export default function TeacherDashboard() {
         }
       }
     }),
+    // Course created/updated activities
+    ...courses.map((course) => {
+      const createdTs = new Date(course.created_at).getTime()
+      const updatedTs = new Date(course.updated_at).getTime()
+      const isUpdated = updatedTs - createdTs > 60000
+      return {
+        type: 'course' as const,
+        message: isUpdated
+          ? `Course "${course.title}" was updated`
+          : `New course "${course.title}" was created`,
+        time: getTimeText(isUpdated ? course.updated_at : course.created_at),
+        icon: BookOpenIcon,
+        timestamp: isUpdated ? updatedTs : createdTs,
+      }
+    }),
+    // Batch created/updated activities
+    ...batches.map((batch) => {
+      const createdTs = new Date(batch.created_at).getTime()
+      const updatedTs = new Date(batch.updated_at).getTime()
+      const isUpdated = updatedTs - createdTs > 60000
+      return {
+        type: 'batch' as const,
+        message: isUpdated
+          ? `Batch "${batch.name}" was updated`
+          : `New batch "${batch.name}" was created`,
+        time: getTimeText(isUpdated ? batch.updated_at : batch.created_at),
+        icon: QueueListIcon,
+        timestamp: isUpdated ? updatedTs : createdTs,
+      }
+    }),
   ]
 
-  const recentActivity = allActivities.sort((a, b) => b.timestamp - a.timestamp).slice(0, 4)
+  const recentActivity = allActivities.sort((a, b) => b.timestamp - a.timestamp).slice(0, 6)
   const quickActions = [
     {
       title: 'Create New Course',
@@ -1679,24 +1717,61 @@ export default function TeacherDashboard() {
       title: 'Review Enrollments',
       description: `${stats.pendingApprovals} pending approvals`,
       icon: ClockIcon,
-      action: () => setActiveView('students'),
-      color: 'bg-gradient-to-r from-orange-500 to-orange-600',
+      action: () => {
+        setActiveView('students')
+        navigate('/dashboard/teacher/students')
+      },
+      color: 'bg-gradient-to-br from-orange-500 to-amber-600',
       badge: stats.pendingApprovals,
     },
     {
       title: 'Issue Certificates',
       description: `${stats.pendingCertificates} ready to issue`,
       icon: TrophyIcon,
-      action: () => setActiveView('certificates'),
-      color: 'bg-gradient-to-r from-green-500 to-green-600',
+      action: () => {
+        setActiveView('certificates')
+        navigate('/dashboard/teacher/certificates')
+      },
+      color: 'bg-gradient-to-br from-emerald-500 to-teal-600',
       badge: stats.pendingCertificates,
     },
+    ...(isFeatureEnabled('quiz_management')
+      ? [
+          {
+            title: 'Manage Quizzes',
+            description: 'Create, publish & grade course quizzes',
+            icon: ClipboardDocumentCheckIcon,
+            action: () => {
+              setActiveView('quizzes')
+              navigate('/dashboard/teacher/quizzes')
+            },
+            color: 'bg-gradient-to-br from-indigo-500 to-purple-600',
+          },
+        ]
+      : []),
+    ...(isFeatureEnabled('bidirectional_feedback')
+      ? [
+          {
+            title: 'Course Feedback',
+            description: 'Evaluate students & review parent feedback',
+            icon: ChatBubbleLeftRightIcon,
+            action: () => {
+              setActiveView('feedback')
+              navigate('/dashboard/teacher/feedback')
+            },
+            color: 'bg-gradient-to-br from-teal-500 to-cyan-600',
+          },
+        ]
+      : []),
     {
       title: 'View Analytics',
       description: 'Track your teaching performance',
       icon: ChartBarIcon,
-      action: () => setActiveView('analytics'),
-      color: 'bg-gradient-to-r from-purple-500 to-purple-600',
+      action: () => {
+        setActiveView('analytics')
+        navigate('/dashboard/teacher/analytics')
+      },
+      color: 'bg-gradient-to-br from-purple-500 to-pink-600',
     },
   ]
   if (loading) {
@@ -2023,116 +2098,103 @@ export default function TeacherDashboard() {
             </motion.div>
           )}
 
-          {/* Enhanced Navigation Pills - Mobile Optimized */}
+          {/* Enhanced Navigation Pills - Pill Nav Bar Pattern */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.8 }}
             className="mt-3 sm:mt-4 lg:mt-8 w-full relative"
           >
-            {/* Scroll indicator for mobile */}
-            <div className="absolute right-0 top-0 bottom-0 w-12 bg-gradient-to-l from-gray-100 to-transparent pointer-events-none sm:hidden z-10 rounded-r-lg" />
-            <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent hover:scrollbar-thumb-gray-400">
-              <div className="flex gap-2 sm:gap-3 lg:gap-4 bg-white/50 backdrop-blur-sm p-2 sm:p-3 lg:p-4 rounded-lg sm:rounded-xl lg:rounded-2xl border border-white/20 shadow-lg min-w-min">
-                {[
-                  {
-                    id: 'overview',
-                    name: 'Dashboard',
-                    icon: ChartBarIcon,
-                    badge: null,
-                    permission: { resource: 'dashboard', action: 'read' },
-                  },
-                  {
-                    id: 'courses',
-                    name: 'My Courses',
-                    icon: BookOpenIcon,
-                    badge: stats.totalCourses > 0 ? stats.totalCourses : null,
-                    permission: { resource: 'courses', action: 'view' },
-                  },
-                  {
-                    id: 'students',
-                    name: 'Students',
-                    icon: UserGroupIcon,
-                    badge: stats.pendingApprovals > 0 ? stats.pendingApprovals : null,
-                    permission: { resource: 'users', action: 'view' },
-                  },
-                  {
-                    id: 'certificates',
-                    name: 'Certificates',
-                    icon: DocumentTextIcon,
-                    badge: stats.pendingCertificates > 0 ? stats.pendingCertificates : null,
-                    permission: { resource: 'certificates', action: 'read' },
-                  },
-                  {
-                    id: 'analytics',
-                    name: 'Analytics',
-                    icon: ArrowTrendingUpIcon,
-                    badge: null,
-                    permission: { resource: 'analytics', action: 'read' },
-                  },
-                  {
-                    id: 'batches',
-                    name: 'Batch Management',
-                    icon: QueueListIcon,
-                    badge: null,
-                    permission: { resource: 'batches', action: 'read' },
-                  },
-                  {
-                    id: 'attendance',
-                    name: 'Attendance',
-                    icon: CalendarDaysIcon,
-                    badge: null,
-                    permission: { resource: 'batches', action: 'read' },
-                  },
-                  {
-                    id: 'settings',
-                    name: 'Profile',
-                    icon: Cog6ToothIcon,
-                    badge: null,
-                    permission: { resource: 'settings', action: 'view' },
-                  },
-                ]
-                  .filter((tab) => {
-                    const hasPermission = canAccess(tab.permission.resource, tab.permission.action)
-                    return hasPermission
-                  })
-                  .map((tab, index) => (
-                    <motion.button
-                      key={tab.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.9 + index * 0.1 }}
-                      whileHover={{ scale: 1.05, y: -2 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => {
-                        const nextTab = tab.id as TeacherTab
-                        setActiveView(nextTab)
-                        navigate(nextTab === 'overview' ? '/dashboard/teacher' : `/dashboard/teacher/${nextTab}`)
-                        // Scroll to top of page
-                        window.scrollTo({ top: 0, behavior: 'smooth' })
-                      }}
-                      title={tab.name}
-                      className={`relative flex items-center justify-center gap-2 px-3 sm:px-4 lg:px-5 py-2 sm:py-2.5 lg:py-3 rounded-lg sm:rounded-lg lg:rounded-xl font-semibold text-xs sm:text-sm lg:text-sm transition-all duration-300 cursor-pointer whitespace-nowrap min-h-[44px] ${
-                        activeView === tab.id
-                          ? 'bg-gradient-to-r from-blue-500 to-purple-600 text-white shadow-lg transform scale-105'
-                          : 'text-gray-600 hover:text-gray-900 hover:bg-white/80 hover:shadow-md'
-                      }`}
-                    >
-                      <tab.icon className="h-4 w-4 sm:h-4.5 sm:w-4.5 lg:h-5 lg:w-5 flex-shrink-0" />
-                      <span className="hidden sm:inline">{tab.name}</span>
-                      {tab.badge && (
-                        <motion.span
-                          initial={{ scale: 0 }}
-                          animate={{ scale: 1 }}
-                          className="absolute -top-1 -right-1 h-5 w-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center shadow-lg"
-                        >
-                          {tab.badge}
-                        </motion.span>
-                      )}
-                    </motion.button>
-                  ))}
-              </div>
-            </div>
+            <PortalPillNav
+              ariaLabel="Teacher portal navigation"
+              activeId={activeView}
+              onSelect={(id) => {
+                const nextTab = id as TeacherTab
+                setActiveView(nextTab)
+                navigate(nextTab === 'overview' ? '/dashboard/teacher' : `/dashboard/teacher/${nextTab}`)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+              items={[
+                {
+                  id: 'overview',
+                  name: 'Dashboard',
+                  icon: ChartBarIcon,
+                  badge: null,
+                  permission: { resource: 'dashboard', action: 'read' },
+                },
+                {
+                  id: 'courses',
+                  name: 'My Courses',
+                  icon: BookOpenIcon,
+                  badge: stats.totalCourses > 0 ? stats.totalCourses : null,
+                  permission: { resource: 'courses', action: 'view' },
+                },
+                {
+                  id: 'students',
+                  name: 'Students',
+                  icon: UserGroupIcon,
+                  badge: stats.pendingApprovals > 0 ? stats.pendingApprovals : null,
+                  permission: { resource: 'users', action: 'view' },
+                },
+                {
+                  id: 'certificates',
+                  name: 'Certificates',
+                  icon: DocumentTextIcon,
+                  badge: stats.pendingCertificates > 0 ? stats.pendingCertificates : null,
+                  permission: { resource: 'certificates', action: 'read' },
+                },
+                {
+                  id: 'analytics',
+                  name: 'Analytics',
+                  icon: ArrowTrendingUpIcon,
+                  badge: null,
+                  permission: { resource: 'analytics', action: 'read' },
+                },
+                {
+                  id: 'batches',
+                  name: 'Batch Management',
+                  icon: QueueListIcon,
+                  badge: null,
+                  permission: { resource: 'batches', action: 'read' },
+                },
+                {
+                  id: 'attendance',
+                  name: 'Attendance',
+                  icon: CalendarDaysIcon,
+                  badge: null,
+                  permission: { resource: 'batches', action: 'read' },
+                },
+                {
+                  id: 'quizzes',
+                  name: 'Quizzes',
+                  icon: ClipboardDocumentCheckIcon,
+                  badge: null,
+                  featureKey: 'quiz_management',
+                },
+                {
+                  id: 'feedback',
+                  name: 'Feedback',
+                  icon: ChatBubbleLeftRightIcon,
+                  badge: null,
+                  featureKey: 'bidirectional_feedback',
+                },
+                {
+                  id: 'settings',
+                  name: 'Profile',
+                  icon: Cog6ToothIcon,
+                  badge: null,
+                  permission: { resource: 'settings', action: 'view' },
+                },
+              ].filter((tab) => {
+                if ('featureKey' in tab && tab.featureKey) {
+                  return isFeatureEnabled(tab.featureKey)
+                }
+                if ('permission' in tab && tab.permission) {
+                  return canAccess(tab.permission.resource, tab.permission.action)
+                }
+                return true
+              })}
+            />
           </motion.div>
         </div>
       </motion.div>
@@ -2210,21 +2272,21 @@ export default function TeacherDashboard() {
                       whileTap={{ scale: 0.95 }}
                       className="group"
                     >
-                      <Card className="bg-white/80 backdrop-blur-sm border-white/20 shadow-xl hover:shadow-2xl transition-all duration-500 overflow-hidden relative">
+                      <Card className="bg-white/90 backdrop-blur-sm border border-gray-200/70 shadow-md hover:shadow-lg transition-all duration-300 overflow-hidden relative">
                         <div
                           className={`absolute inset-0 bg-gradient-to-br ${stat.bgGradient} opacity-10 group-hover:opacity-20 transition-opacity duration-300`}
                         />
-                        <CardContent className="p-4 sm:p-6 lg:p-8 relative">
+                        <CardContent className="p-3.5 sm:p-4 relative">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="space-y-2 sm:space-y-3 min-w-0">
-                              <p className="text-gray-600 text-xs sm:text-sm font-semibold uppercase tracking-wider">
+                            <div className="space-y-1 min-w-0">
+                              <p className="text-gray-500 text-[11px] font-semibold uppercase tracking-wider">
                                 {stat.title}
                               </p>
                               <motion.p
                                 initial={{ scale: 0.8 }}
                                 animate={{ scale: 1 }}
                                 transition={{ delay: stat.delay + 0.2 }}
-                                className="text-lg sm:text-2xl lg:text-3xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent"
+                                className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent"
                               >
                                 {typeof stat.value === 'string'
                                   ? stat.value
@@ -2279,34 +2341,36 @@ export default function TeacherDashboard() {
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {quickActions.map((action, index) => (
                         <div
                           key={index}
                           onClick={action.action}
-                          className={`relative p-3 sm:p-4 lg:p-6 rounded-lg sm:rounded-xl transition-all duration-300 ${action.color} text-white group min-h-[100px] sm:min-h-[120px] ${
+                          className={`relative p-3.5 sm:p-4 rounded-xl transition-all duration-200 ${action.color} text-white group min-h-[82px] shadow-sm border border-white/20 flex items-center gap-3 ${
                             action.disabled
                               ? 'opacity-50 cursor-not-allowed'
-                              : 'cursor-pointer hover:scale-105 hover:shadow-lg'
+                              : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'
                           }`}
                         >
                           {action.highlight && (
-                            <div className="absolute -top-2 -right-2 bg-yellow-400 text-yellow-900 text-xs font-bold px-2 py-1 rounded-full animate-pulse">
+                            <div className="absolute -top-2 -right-2 bg-yellow-400 text-yellow-900 text-[10px] font-bold px-2 py-0.5 rounded-full animate-pulse">
                               NEW
                             </div>
                           )}
                           {action.badge && (
-                            <div className="absolute -top-2 -right-2 bg-red-500 text-white text-xs font-bold px-2 py-1 rounded-full">
+                            <div className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
                               {action.badge}
                             </div>
                           )}
                           <action.icon
-                            className={`h-6 w-6 sm:h-7 sm:w-7 lg:h-8 lg:w-8 mb-2 sm:mb-3 transition-transform ${!action.disabled ? 'group-hover:scale-110' : ''}`}
+                            className={`h-6 w-6 flex-shrink-0 transition-transform ${!action.disabled ? 'group-hover:scale-110' : ''}`}
                           />
-                          <h3 className="text-sm sm:text-base font-semibold mb-1">
-                            {action.title}
-                          </h3>
-                          <p className="text-xs sm:text-sm opacity-90">{action.description}</p>
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-semibold truncate">
+                              {action.title}
+                            </h3>
+                            <p className="text-[11px] opacity-90 truncate">{action.description}</p>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -4326,6 +4390,32 @@ export default function TeacherDashboard() {
               transition={{ duration: 0.4 }}
             >
               <AttendanceManagement />
+            </motion.div>
+          )}
+
+          {/* Quizzes Tab */}
+          {activeView === 'quizzes' && isFeatureEnabled('quiz_management') && (
+            <motion.div
+              key="quizzes"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <QuizManager mode="teacher" />
+            </motion.div>
+          )}
+
+          {/* Feedback Tab */}
+          {activeView === 'feedback' && isFeatureEnabled('bidirectional_feedback') && (
+            <motion.div
+              key="feedback"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <FeedbackHub mode="teacher" />
             </motion.div>
           )}
 

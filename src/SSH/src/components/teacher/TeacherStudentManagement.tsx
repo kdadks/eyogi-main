@@ -725,6 +725,7 @@ export default function TeacherStudentManagement() {
               }}
               user={(viewingStudent || editingStudent) as unknown as Profile | undefined}
               mode={userModalMode}
+              allowMultiRole={false}
             />
           )}
 

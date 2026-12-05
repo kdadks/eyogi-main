@@ -102,15 +102,17 @@ export function usePermissions() {
     return false
   }
   const canAccessResource = (resource: string, action: string = 'read'): boolean => {
-    if (authUser && profile) {
-      // Admin roles have full access when active
-      if (activeRole === 'super_admin' || activeRole === 'admin') return true
+    if (activeRole === 'super_admin' || activeRole === 'admin') return true
 
-      // For all other active roles (including business_admin, teacher_admin, etc.), check database permissions
+    if (activeRole && Object.keys(rolePermissionsMap).length > 0) {
       const key = `${resource.toLowerCase()}.${action}`
       return rolePermissionsMap[key] ?? false
     }
-    // For website routes, use WebsiteAuth permissions
+    if (authUser && profile) {
+      const key = `${resource.toLowerCase()}.${action}`
+      return rolePermissionsMap[key] ?? false
+    }
+    // Fallback for website routes when rolePermissionsMap has not loaded
     if (websiteUser) {
       return websiteCanAccess(resource, action)
     }

@@ -17,7 +17,7 @@ import {
   publishQuizToBatch,
 } from '../../lib/api/quizzes'
 import { getBatches } from '../../lib/api/batches'
-import { getCourses } from '../../lib/api/courses'
+import { getCourses, getTeacherCourses } from '../../lib/api/courses'
 import { useSupabaseAuth } from '../../hooks/useSupabaseAuth'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
 import { Button } from '../ui/Button'
@@ -59,8 +59,37 @@ export default function QuizManager({ mode = 'admin' }: QuizManagerProps) {
 
   const loadAll = useCallback(async () => {
     setLoading(true)
+    if (mode === 'teacher') {
+      if (!teacherId) {
+        setQuizzes([])
+        setAttempts([])
+        setBatches([])
+        setCourses([])
+        setLoading(false)
+        return
+      }
+      const [assignedCourses, allBatches, teacherQuizzes, attemptList] = await Promise.all([
+        getTeacherCourses(teacherId),
+        getBatches(),
+        getQuizzes({ teacher_id: teacherId }),
+        getQuizAttempts(),
+      ])
+      const assignedCourseIds = new Set(assignedCourses.map((c) => c.id))
+      const scopedBatches = allBatches.filter(
+        (b) => b.teacher_id === teacherId || assignedCourseIds.has(b.course_id),
+      )
+      const scopedQuizzes = teacherQuizzes.filter((q) => assignedCourseIds.has(q.course_id))
+      const scopedQuizIds = new Set(scopedQuizzes.map((q) => q.id))
+      setCourses(assignedCourses)
+      setBatches(scopedBatches)
+      setQuizzes(scopedQuizzes)
+      setAttempts(attemptList.filter((a) => scopedQuizIds.has(a.quiz_id)))
+      setLoading(false)
+      return
+    }
+
     const [quizList, attemptList, batchList, courseRes] = await Promise.all([
-      getQuizzes(mode === 'teacher' && teacherId ? { teacher_id: teacherId } : undefined),
+      getQuizzes(),
       getQuizAttempts(),
       getBatches(),
       getCourses(),
@@ -80,6 +109,10 @@ export default function QuizManager({ mode = 'admin' }: QuizManagerProps) {
     e.preventDefault()
     if (!courseId || !title.trim() || !questionText.trim()) {
       toast.error('Course, quiz title, and at least one question are required.')
+      return
+    }
+    if (mode === 'teacher' && !courses.some((c) => c.id === courseId)) {
+      toast.error('You can only create quizzes for courses assigned to you.')
       return
     }
     setSubmitting(true)

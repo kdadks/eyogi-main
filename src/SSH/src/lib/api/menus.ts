@@ -465,8 +465,8 @@ export async function createMenuItemInDB(
   item: Omit<MenuItemType, 'id'>,
 ): Promise<MenuItemType | null> {
   try {
-    // Determine menu type from metadata, fallback to 'header'
-    const menuType = (item.metadata?.menuType as string) || 'header'
+    // Determine menu type from explicit menu field or metadata, fallback to 'header'
+    const menuType = item.menu || (item.metadata?.menuType as string) || 'header'
 
     const { data, error } = await supabaseAdmin
       .from('menu_items')
