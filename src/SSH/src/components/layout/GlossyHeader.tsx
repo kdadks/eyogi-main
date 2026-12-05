@@ -79,34 +79,40 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
     const loadHeaderMenu = async () => {
       try {
         // Evaluate public header feature visibility consistently across all portals
-        const [{ data: publicRolePerms }, { data: allRegisteredPerms }] = await Promise.all([
-          supabaseAdmin
-            .from('role_permissions')
-            .select('is_enabled, menu_visible, permissions(feature_key)')
-            .eq('role', 'public'),
-          supabaseAdmin
-            .from('permissions')
-            .select('feature_key')
-            .eq('is_active', true),
-        ])
+        const [{ data: publicRolePerms, error: publicPermsError }, { data: allRegisteredPerms }] =
+          await Promise.all([
+            supabaseAdmin
+              .from('role_permissions')
+              .select('is_enabled, menu_visible, visible_from, permissions(feature_key)')
+              .eq('role', 'public'),
+            supabaseAdmin.from('permissions').select('feature_key').eq('is_active', true),
+          ])
 
         const registeredKeys = new Set<string>(
           (allRegisteredPerms || [])
             .map((p: { feature_key?: string | null }) => p.feature_key)
             .filter((k): k is string => Boolean(k)),
         )
-        const publicFlagMap = new Map<string, { is_enabled?: boolean; menu_visible?: boolean }>()
+        const publicFlagMap = new Map<
+          string,
+          { is_enabled?: boolean; menu_visible?: boolean; visible_from?: string | null }
+        >()
         ;(publicRolePerms || []).forEach(
           (row: {
             is_enabled?: boolean
             menu_visible?: boolean
-            permissions?: { feature_key?: string | null } | Array<{ feature_key?: string | null }> | null
+            visible_from?: string | null
+            permissions?:
+              | { feature_key?: string | null }
+              | Array<{ feature_key?: string | null }>
+              | null
           }) => {
             const perm = Array.isArray(row.permissions) ? row.permissions[0] : row.permissions
             if (perm?.feature_key) {
               publicFlagMap.set(perm.feature_key, {
                 is_enabled: row.is_enabled ?? true,
                 menu_visible: row.menu_visible ?? true,
+                visible_from: row.visible_from ?? null,
               })
             }
           },
@@ -115,11 +121,12 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
         const isPublicHeaderFeatureVisible = (featureKey: string): boolean => {
           const flag = publicFlagMap.get(featureKey)
           if (!flag) {
-            // Fall back to activeRole's isMenuVisible only if public query returned nothing
-            if (!publicRolePerms) return isMenuVisible(featureKey)
-            return !registeredKeys.has(featureKey)
+            if (publicPermsError || !publicRolePerms) return false
+            return registeredKeys.size > 0 && !registeredKeys.has(featureKey)
           }
-          return flag.is_enabled !== false && flag.menu_visible !== false
+          const visibleFromReached =
+            !flag.visible_from || new Date(flag.visible_from).getTime() <= Date.now()
+          return flag.is_enabled !== false && flag.menu_visible !== false && visibleFromReached
         }
 
         // Fetch parent header items
@@ -145,12 +152,29 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
           signUpLabel: signUpItem?.label || signUpItem?.title || 'Register Now',
         })
 
-        const hasScheduleRow = parentItems.some(
-          (i) => (i.url || i.href) === '/schedule' || (i.url || i.href || '').startsWith('/schedule/'),
-        )
-        const hasGurusRow = parentItems.some(
-          (i) => (i.url || i.href) === '/gurus' || (i.url || i.href) === '/teachers',
-        )
+        const normalizeNavPath = (raw?: string | null) =>
+          (raw || '').trim().replace(/^\/ssh-app/, '').replace(/\/+$/, '') || '/'
+
+        const hasScheduleRow = parentItems.some((i) => {
+          const path = normalizeNavPath(i.url || i.href)
+          return (
+            path === '/schedule' ||
+            path.startsWith('/schedule/') ||
+            i.metadata?.builtInKey === 'live-schedule'
+          )
+        })
+        const hasGurusRow = parentItems.some((i) => {
+          const path = normalizeNavPath(i.url || i.href)
+          const label = (i.label || i.title || '').trim().toLowerCase()
+          return (
+            path === '/gurus' ||
+            path === '/guru' ||
+            path === '/teachers' ||
+            i.metadata?.builtInKey === 'gurus' ||
+            label === 'gurus' ||
+            label === 'guru'
+          )
+        })
 
         // For now, only use parent items in the header navigation
         const menuItems: NavLink[] = parentItems
@@ -177,10 +201,17 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
             external: item.openInNewTab,
           }))
           .filter((item) => {
-            if (item.href === '/schedule' || item.href.startsWith('/schedule/')) {
+            const path = normalizeNavPath(item.href)
+            if (path === '/schedule' || path.startsWith('/schedule/')) {
               return isPublicHeaderFeatureVisible('live_course_schedule')
             }
-            if (item.href === '/gurus' || item.href === '/teachers') {
+            if (
+              path === '/gurus' ||
+              path === '/guru' ||
+              path === '/teachers' ||
+              item.name.trim().toLowerCase() === 'gurus' ||
+              item.name.trim().toLowerCase() === 'guru'
+            ) {
               return isPublicHeaderFeatureVisible('public_guru_directory')
             }
             return true
