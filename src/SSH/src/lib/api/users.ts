@@ -70,14 +70,36 @@ export async function getStudentCount(): Promise<number> {
   return queryCache.get(
     cacheKey,
     async () => {
-      const { count, error } = await supabaseAdmin
-        .from('profiles')
-        .select('*', { count: 'exact', head: true })
-        .eq('role', 'student')
-      if (error) {
-        return 0
+      const response = await fetch('/api/ssh/public-stats', {
+        headers: { Accept: 'application/json' },
+      })
+      if (!response.ok) {
+        const errorResult = (await response.json().catch(() => null)) as {
+          error?: unknown
+        } | null
+        const detail = typeof errorResult?.error === 'string' ? `: ${errorResult.error}` : ''
+        throw new Error(`Failed to load public student count (${response.status})${detail}`)
       }
-      return count || 0
+
+      let result: { studentCount?: unknown; error?: unknown }
+      try {
+        result = (await response.json()) as { studentCount?: unknown; error?: unknown }
+      } catch (error) {
+        throw new Error(
+          `Public student count endpoint returned invalid JSON (${response.status})`,
+          { cause: error },
+        )
+      }
+
+      if (
+        typeof result.studentCount !== 'number' ||
+        !Number.isInteger(result.studentCount) ||
+        result.studentCount < 0
+      ) {
+        throw new Error('Public student count response was invalid')
+      }
+
+      return result.studentCount
     },
     CACHE_DURATIONS.USER_PROFILE, // 5 minutes
   )

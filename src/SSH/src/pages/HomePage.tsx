@@ -92,7 +92,7 @@ export default function HomePage() {
   const [gurukuls, setGurukuls] = useState<
     Array<Gurukul & { courses: number; students: number; image: string }>
   >([])
-  const [totalStudents, setTotalStudents] = useState(0)
+  const [totalStudents, setTotalStudents] = useState<number | null>(null)
   const [totalCourses, setTotalCourses] = useState(0)
   const [pageSettings, setPageSettings] = useState<PageSettings | null>(null)
   const [loading, setLoading] = useState(true)
@@ -303,7 +303,11 @@ export default function HomePage() {
                   <div className="flex items-center space-x-2 justify-center lg:justify-start">
                     <CheckCircleIcon className="h-4 w-4 sm:h-5 sm:w-5 text-green-500 flex-shrink-0" />
                     <span className="text-sm sm:text-sm font-medium">
-                      {loading ? '...' : `${totalStudents.toLocaleString()}+ Students`}
+                      {loading
+                        ? '...'
+                        : totalStudents === null
+                          ? '— Students'
+                          : `${totalStudents.toLocaleString()}${totalStudents > 0 ? '+' : ''} Students`}
                     </span>
                   </div>
                   <div className="flex items-center space-x-2 justify-center lg:justify-start">

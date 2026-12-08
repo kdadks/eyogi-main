@@ -22,7 +22,7 @@ export default function GurukulPage() {
   const [gurukuls, setGurukuls] = useState<Gurukul[]>([])
   const [totalGurukuls, setTotalGurukuls] = useState(0)
   const [totalCourses, setTotalCourses] = useState(0)
-  const [totalStudents, setTotalStudents] = useState(0)
+  const [totalStudents, setTotalStudents] = useState<number | null>(null)
   const [courseCounts, setCourseCounts] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
   const [pageSettings, setPageSettings] = useState<PageSettings | null>(null)
@@ -53,8 +53,8 @@ export default function GurukulPage() {
       setTotalCourses(allCoursesData.total)
       setTotalStudents(studentCount)
       setPageSettings(cmsData)
-    } catch {
-      // Error loading data - silent fail
+    } catch (error) {
+      console.error('Error loading Gurukul page stats:', error)
     }
   }
 
@@ -200,7 +200,11 @@ export default function GurukulPage() {
                   </div>
                   <div className="flex items-center space-x-2">
                     <UserGroupIcon className="h-5 w-5 text-orange-500" />
-                    <span>{totalStudents.toLocaleString()}+ Students</span>
+                    <span>
+                      {totalStudents === null
+                        ? '— Students'
+                        : `${totalStudents.toLocaleString()}${totalStudents > 0 ? '+' : ''} Students`}
+                    </span>
                   </div>
                 </div>
                 {/* Quick Navigation (inside hero) */}

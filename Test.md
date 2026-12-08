@@ -323,6 +323,12 @@ npm run build
 - [x] **TC-SSH-PERM-06 (Unsynced Catalog & Legacy `schedule.read` Alias):** Only rows present in DB `permissions` are added to `registeredFeatureKeys`, and `schedule.read` aliases to `live_course_schedule` (`gurus.view` to `public_guru_directory`), so `Live Schedule` renders when `schedule.read` is enabled or unsynced while disabled `Gurus` remains hidden.
 - [x] **TC-SSH-PERM-07 (Server-Side `/api/ssh/permissions/flags` Bypass of Anon RLS):** When client-side Supabase returns empty rows due to anon RLS on `permissions`/`role_permissions`, `PermissionContext` fetches from `/api/ssh/permissions/flags?role=<activeRole>` (backed by `supabaseSecretKey`), showing `Live Schedule` when permitted and keeping `Gurus` hidden/blocked when disabled.
 
+#### TC-SSH-PUBLIC-01: Database-Backed Public Student Count
+- [ ] **Target**: `/ssh-app/gurukuls` and `/ssh-app/` student counters, backed by `/api/ssh/public-stats`.
+- [ ] **Checks**: The server route counts `profiles` with `role='student'` and returns only a valid integer count; the public client never queries private profiles directly; a positive count displays with the existing `+` treatment, a true zero displays as `0 Students`, and missing server credentials or a failed request are reported rather than rendered as zero.
+- [x] **Endpoint & Client**: `users.test.ts` verifies the public endpoint is used, a genuine zero is preserved, and failed/invalid responses reject instead of becoming zero. `publicStatsRoute.test.ts` verifies the server-only query, count-only response, cache header, and database failure behavior.
+- **Execution (Dec 8, 2026)**: Focused endpoint/client tests passed (6 tests); SSH Vite production build passed (18.87s) and `copy-ssh-files.js` synced output. The Next.js endpoint returned HTTP 200 with a valid database count after the server-only secret was configured. Targeted ESLint completed with 0 errors after suppressing existing `prefer-const` and `no-explicit-any` diagnostics (one existing React Hook dependency warning remains). Full SSH checks remain blocked by existing failures: 88 TypeScript diagnostics, plus unrelated test failures in `WebsiteAuthContext`, `PermissionContext` (Windows file URL import), and `SafeReactQuill`.
+
 ---
 
 ## 4. Test Execution Log & Status Matrix
@@ -331,18 +337,20 @@ npm run build
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Root NPM Audit** | npm audit | `npm audit` | 0 vulnerabilities | 🟢 PASSED (0 vulns) | Oct 25, 2026 |
 | **SSH NPM Audit** | npm audit | `cd src/SSH && npm audit` | 0 vulnerabilities | 🟢 PASSED (0 vulns) | Oct 25, 2026 |
-| **Root Type Check** | TypeScript | `npx tsc --noEmit` | 0 errors | 🟡 Pending Run | - |
-| **Root Linting** | ESLint | `yarn lint` | 0 errors | 🟡 Pending Run | - |
+| **Root Type Check** | TypeScript | `npx tsc --noEmit` | 0 errors | 🔴 Existing errors in generated Next route, Uploadthing, UI animation, and email files; no diagnostics in new stats route | Dec 8, 2026 |
+| **Root Linting** | ESLint | `yarn lint` | 0 errors | 🔴 Blocked by installed `minimatch` missing default export | Dec 8, 2026 |
 | **Next.js Build** | Next.js | `yarn build:next` | Successful bundle | 🔴 BLOCKED (compiled, but `/forms` prerender requires missing `DATABASE_URL`) | Nov 24, 2026 |
 | **SSH Dependency Install** | Yarn Classic | `corepack yarn@1.22.22 install --frozen-lockfile --ignore-scripts` | Lockfile dependencies installed | 🟢 PASSED | Nov 24, 2026 |
-| **SSH Unit Tests** | Vitest | `cd src/SSH && npx vitest run` | All passing | 🟢 PASSED (5 files, 17 tests: `AdminSidebar`, `RoleSwitcherDropdown`, `userRoles`, `featureFlags`, `scheduleConflictDetector`) | Dec 3, 2026 |
-| **SSH Type Check** | TypeScript | `cd src/SSH && npm run type-check` | 0 errors | 🟡 0 errors in new/modified files (81 pre-existing diagnostics in untouched files) | Dec 3, 2026 |
-| **SSH Linting** | ESLint | `cd src/SSH && npx eslint src/types/index.ts src/lib/api/schedules.ts src/pages/PublicSchedulePage.tsx` | 0 errors | 🟢 PASSED (0 errors) | Dec 3, 2026 |
+| **SSH Unit Tests** | Vitest | `cd src/SSH && npm run test -- --run` | All passing | 🔴 10 files passed; 3 pre-existing failures (`WebsiteAuthContext`, `PermissionContext`, `SafeReactQuill`) | Dec 8, 2026 |
+| **SSH Type Check** | TypeScript | `cd src/SSH && npm run type-check` | 0 errors | 🔴 88 existing diagnostics across SSH; no diagnostics in modified count/page code | Dec 8, 2026 |
+| **Public Student Count** | TypeScript / ESLint / Vite | Targeted checks plus SSH Vite production build | Server-backed count client and pages build | 🟢 Vite build + asset sync passed; local Next API returned HTTP 200 | Dec 8, 2026 |
+| **Student Count Endpoint/Client Tests** | Vitest | `cd src/SSH && npx vitest run src/lib/__tests__/users.test.ts src/lib/__tests__/publicStatsRoute.test.ts` | Endpoint query, response, zero, failure, and malformed-response behavior pass | 🟢 PASSED (2 files, 6 tests) | Dec 8, 2026 |
+| **SSH Linting** | ESLint | Targeted ESLint on changed files | 0 errors | 🟡 0 errors with existing `prefer-const` / `no-explicit-any` errors suppressed; one existing hook warning | Dec 8, 2026 |
 | **SSH RLS Check** | TSX / Script | `cd src/SSH && npm run rls:check` | RLS enabled on all tables | 🟡 Pending Run | - |
 | **Supabase RLS Migration Plan Tests** | Node.js test runner | `node --test scripts/migrate-supabase-rls.test.mjs` | Policy coverage, grant scoping, and validation pass | 🟢 PASSED (3 tests) | Nov 24, 2026 |
 | **Publishable-Key Client / RLS Workflows** | SSH staging verification | TC-SSH-RLS-02 | No secret in client; intended public/authenticated operations pass | 🟡 Pending Run | - |
 | **Admin RLS Policy Migration** | Supabase staging | TC-SSH-RLS-03 | Admin CRUD passes; role escalation blocked; public access scoped | 🟡 Pending Run | - |
-| **SSH Vite Build** | Vite | `cd src/SSH && npx vite build && cd ../.. && node copy-ssh-files.js` | Dist output created | 🟢 PASSED (built in 6.15s; synced to `public/ssh-app/`) | Dec 3, 2026 |
+| **SSH Vite Build** | Vite | `cd src/SSH && npm run build && cd ../.. && node copy-ssh-files.js` | Dist output created | 🟢 PASSED (built in 39.36s; synced to `public/ssh-app/`) | Dec 8, 2026 |
 | **End-to-End Build**| Orchestrator | `yarn build` | Next + SSH + Assets copied | 🟡 BLOCKED (root Next.js prerender requires missing `DATABASE_URL`; asset-copy step not run) | Nov 24, 2026 |
 | **Sub-Phase 1: SumUp Donations** | Vitest / Next | `yarn test -- donations` | Automated receipts & webhooks | ⚪ Planned Sub-Phase 1 | - |
 | **Sub-Phase 2: Teacher NDA, Roles & Feature Toggles** | Vitest / RTL | `cd src/SSH && npm test -- onboarding` | NDA signing, assignment locks & Super Admin feature toggles | ⚪ Planned Sub-Phase 2 | - |
