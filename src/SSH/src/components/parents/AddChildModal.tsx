@@ -192,6 +192,36 @@ export default function AddChildModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isEditMode]) // Intentionally omitting initialData to prevent infinite loops
 
+  // Sync parent address if parentInfo loads/updates while modal is open
+  useEffect(() => {
+    if (!isOpen) return
+    const addr = parentInfo?.address
+    if (!addr) return
+    const hasParentAddress = Boolean(
+      addr.street || addr.city || addr.state || addr.postal_code || addr.country,
+    )
+    if (!hasParentAddress) return
+
+    setFormData((prev) => ({
+      ...prev,
+      address: {
+        address_line_1: addr.street || prev.address.address_line_1 || '',
+        address_line_2: prev.address.address_line_2 || '',
+        city: addr.city || prev.address.city || '',
+        state: addr.state || prev.address.state || '',
+        zip_code: addr.postal_code || prev.address.zip_code || '',
+        country: normalizeCountryToISO3(addr.country || prev.address.country || 'USA'),
+      },
+    }))
+  }, [
+    isOpen,
+    parentInfo?.address?.street,
+    parentInfo?.address?.city,
+    parentInfo?.address?.state,
+    parentInfo?.address?.postal_code,
+    parentInfo?.address?.country,
+  ])
+
   const validateForm = () => {
     const newErrors: { [key: string]: string } = {}
 
@@ -534,24 +564,35 @@ export default function AddChildModal({
                   Address (Automatically copied from Parent Profile)
                 </h4>
                 <div className="text-sm text-blue-800 space-y-1">
-                  {formData.address.address_line_1 ? (
+                  {formData.address.address_line_1 ||
+                  formData.address.city ||
+                  formData.address.state ? (
                     <>
-                      <p>{formData.address.address_line_1}</p>
+                      {formData.address.address_line_1 && <p>{formData.address.address_line_1}</p>}
                       {formData.address.address_line_2 && <p>{formData.address.address_line_2}</p>}
-                      <p>
-                        {formData.address.city}
-                        {formData.address.state &&
-                          `, ${
-                            getStateName(formData.address.country, formData.address.state) ||
+                      {(formData.address.city ||
+                        formData.address.state ||
+                        formData.address.zip_code) && (
+                        <p>
+                          {[
+                            formData.address.city,
                             formData.address.state
-                          }`}
-                        {formData.address.zip_code && ` ${formData.address.zip_code}`}
-                      </p>
-                      <p>
-                        {/* Display country name from 3-letter ISO code */}
-                        {getCountryNameFromISO3(formData.address.country) ||
-                          formData.address.country}
-                      </p>
+                              ? getStateName(formData.address.country, formData.address.state) ||
+                                formData.address.state
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(', ')}
+                          {formData.address.zip_code && ` ${formData.address.zip_code}`}
+                        </p>
+                      )}
+                      {formData.address.country && (
+                        <p>
+                          {/* Display country name from 3-letter ISO code */}
+                          {getCountryNameFromISO3(formData.address.country) ||
+                            formData.address.country}
+                        </p>
+                      )}
                     </>
                   ) : (
                     <p className="text-amber-700">

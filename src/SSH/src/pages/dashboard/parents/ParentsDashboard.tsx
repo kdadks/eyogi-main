@@ -327,17 +327,38 @@ export default function ParentsDashboard() {
       if (profile) {
         // Cast to ProfileWithAddress since database has flat address fields
         const profileWithAddress = profile as unknown as ProfileWithAddress
+        const nestedAddr = (profile as unknown as {
+          address?: {
+            street?: string
+            address_line_1?: string
+            address_line_2?: string
+            city?: string
+            state?: string
+            zip_code?: string
+            postal_code?: string
+            country?: string
+          }
+        }).address
         setParentProfile({
           id: profileWithAddress.id,
           full_name: profileWithAddress.full_name,
           phone: profileWithAddress.phone || undefined,
           date_of_birth: (profile as any).date_of_birth || undefined,
-          address_line_1: profileWithAddress.address_line_1 || undefined,
-          address_line_2: profileWithAddress.address_line_2 || undefined,
-          city: profileWithAddress.city || undefined,
-          state: profileWithAddress.state || undefined,
-          zip_code: profileWithAddress.zip_code || undefined,
-          country: profileWithAddress.country || undefined,
+          address_line_1:
+            profileWithAddress.address_line_1 ||
+            nestedAddr?.address_line_1 ||
+            nestedAddr?.street ||
+            undefined,
+          address_line_2:
+            profileWithAddress.address_line_2 || nestedAddr?.address_line_2 || undefined,
+          city: profileWithAddress.city || nestedAddr?.city || undefined,
+          state: profileWithAddress.state || nestedAddr?.state || undefined,
+          zip_code:
+            profileWithAddress.zip_code ||
+            nestedAddr?.zip_code ||
+            nestedAddr?.postal_code ||
+            undefined,
+          country: profileWithAddress.country || nestedAddr?.country || undefined,
         })
       }
     } catch {
@@ -710,8 +731,9 @@ export default function ParentsDashboard() {
         toast.success(`${childData.fullName} has been added successfully!`)
       }
       loadParentData() // Refresh stats
-    } catch {
-      toast.error('Failed to add child. Please try again.')
+    } catch (err) {
+      console.error('Failed to add child:', err)
+      toast.error(err instanceof Error ? err.message : 'Failed to add child. Please try again.')
     } finally {
       setChildFormLoading(false)
     }
@@ -1359,11 +1381,12 @@ export default function ParentsDashboard() {
           preselectedCourseId={preselectedCourseForAddChild || undefined}
           parentInfo={{
             address: {
-              street: parentProfile?.address_line_1 || '',
-              city: parentProfile?.city || '',
-              state: parentProfile?.state || '',
-              country: parentProfile?.country || 'United States',
-              postal_code: parentProfile?.zip_code || '',
+              street: parentProfile?.address_line_1 || (user as any)?.address_line_1 || '',
+              city: parentProfile?.city || (user as any)?.city || '',
+              state: parentProfile?.state || (user as any)?.state || '',
+              country:
+                parentProfile?.country || (user as any)?.country || 'United States',
+              postal_code: parentProfile?.zip_code || (user as any)?.zip_code || '',
             },
             phone: parentProfile?.phone || user?.phone || undefined,
           }}
@@ -1398,11 +1421,12 @@ export default function ParentsDashboard() {
           }}
           parentInfo={{
             address: {
-              street: parentProfile?.address_line_1 || '',
-              city: parentProfile?.city || '',
-              state: parentProfile?.state || '',
-              country: parentProfile?.country || 'United States',
-              postal_code: parentProfile?.zip_code || '',
+              street: parentProfile?.address_line_1 || (user as any)?.address_line_1 || '',
+              city: parentProfile?.city || (user as any)?.city || '',
+              state: parentProfile?.state || (user as any)?.state || '',
+              country:
+                parentProfile?.country || (user as any)?.country || 'United States',
+              postal_code: parentProfile?.zip_code || (user as any)?.zip_code || '',
             },
             phone: parentProfile?.phone || user?.phone || undefined,
           }}

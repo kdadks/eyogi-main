@@ -41,7 +41,15 @@ async function generateNextStudentId(
     // Create the prefix for this location and year
     const prefix = `${countryCode}${countyCode}${year}`
 
-    // Get existing student IDs with this prefix
+    // Prefer SECURITY DEFINER RPC so RLS-restricted parents still get the global next sequence
+    const { data: rpcStudentId, error: rpcError } = await client.rpc('get_next_student_id', {
+      p_prefix: prefix,
+    })
+    if (!rpcError && typeof rpcStudentId === 'string' && rpcStudentId.startsWith(prefix)) {
+      return rpcStudentId
+    }
+
+    // Fallback: query existing student IDs with this prefix
     const { data: existingStudents } = await client
       .from('profiles')
       .select('student_id')
@@ -169,19 +177,53 @@ export async function createChild(
       parent_id: childData.parent_id, // Link child to parent
     }
 
-    // Encrypt sensitive fields before saving
-    const encryptedProfileData = encryptProfileFields(profileData)
-
-    // Insert into database
+    // Insert into database (retry with incremented student_id if profiles_student_id_key collides)
     const client = supabase
+    let currentStudentId = studentId
+    let data: Profile | null = null
+    let lastError: { code?: string; message: string } | null = null
 
-    const { data, error } = await client
-      .from('profiles')
-      .insert(encryptedProfileData)
-      .select()
-      .single()
-    if (error) {
-      throw new Error(`Failed to create child profile: ${error.message}`)
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const attemptEmail = generateStudentEmail(childData.full_name, currentStudentId)
+      const attemptProfileData = {
+        ...profileData,
+        email: attemptEmail,
+        student_id: currentStudentId,
+      }
+      const encryptedAttemptData = encryptProfileFields(attemptProfileData)
+
+      const result = await client
+        .from('profiles')
+        .insert(encryptedAttemptData)
+        .select()
+        .single()
+
+      if (!result.error && result.data) {
+        data = result.data
+        profileData.email = attemptEmail
+        profileData.student_id = currentStudentId
+        lastError = null
+        break
+      }
+
+      lastError = result.error
+      const isDuplicateStudentId =
+        result.error?.code === '23505' &&
+        result.error?.message?.includes('profiles_student_id_key')
+
+      if (!isDuplicateStudentId) {
+        break
+      }
+
+      // Increment the 5-digit sequence suffix and retry
+      const prefixPart = currentStudentId.slice(0, -5)
+      const seqNum = parseInt(currentStudentId.slice(-5), 10)
+      const nextSeq = (isNaN(seqNum) ? 1 : seqNum + 1).toString().padStart(5, '0')
+      currentStudentId = `${prefixPart}${nextSeq}`
+    }
+
+    if (lastError || !data) {
+      throw new Error(`Failed to create child profile: ${lastError?.message || 'Unknown error'}`)
     }
 
     // Log audit trail for child creation (encrypted fields)
