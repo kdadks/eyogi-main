@@ -675,6 +675,7 @@ export default function ParentsDashboard() {
           state: childData.address.state,
           zip_code: childData.address.zip_code,
           country: childData.address.country,
+          status: 'active',
         },
         changedBy,
       )
@@ -707,7 +708,9 @@ export default function ParentsDashboard() {
       let enrolledCourseTitle: string | null = null
       if (childData.selectedCourseId && newChildProfile?.id) {
         try {
-          await enrollInCourse(childData.selectedCourseId, newChildProfile.id)
+          await enrollInCourse(childData.selectedCourseId, newChildProfile.id, {
+            autoApprove: true,
+          })
           const matchedCourse = courses.find((c) => c.id === childData.selectedCourseId)
           enrolledCourseTitle = matchedCourse?.title || 'selected course'
         } catch (enrollErr) {
@@ -765,7 +768,7 @@ export default function ParentsDashboard() {
 
     setEnrollmentLoading(true)
     try {
-      await enrollInCourse(course.id, child.student_id)
+      await enrollInCourse(course.id, child.student_id, { autoApprove: true })
       toast.success(`${child.full_name} has been enrolled in ${course.title}!`)
       await loadChildren()
       setChildForQuickEnroll(null)
@@ -797,7 +800,7 @@ export default function ParentsDashboard() {
     setEnrollmentLoading(true)
     try {
       // Actually enroll child in course using the API
-      await enrollInCourse(selectedCourse.id, selectedChild.student_id)
+      await enrollInCourse(selectedCourse.id, selectedChild.student_id, { autoApprove: true })
       toast.success(`${selectedChild.full_name} has been enrolled in ${selectedCourse.title}!`)
       // Refresh children data to update enrollments
       await loadChildren()

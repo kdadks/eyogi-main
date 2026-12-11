@@ -18,6 +18,7 @@ export interface CreateChildData {
   address_line_2?: string
   city?: string
   zip_code?: string
+  status?: 'active' | 'pending' | 'inactive' | 'suspended'
 }
 /**
  * Generate next student ID in ISO format
@@ -175,6 +176,7 @@ export async function createChild(
       country: normalizedCountry, // Use normalized 3-letter country code
       student_id: studentId,
       parent_id: childData.parent_id, // Link child to parent
+      ...(childData.status ? { status: childData.status } : {}),
     }
 
     // Insert into database (retry with incremented student_id if profiles_student_id_key collides)

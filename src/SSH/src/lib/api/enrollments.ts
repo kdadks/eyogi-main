@@ -46,7 +46,11 @@ export async function requestEnrollmentAtSignup(
   return data
 }
 
-export async function enrollInCourse(courseId: string, studentId: string): Promise<Enrollment> {
+export async function enrollInCourse(
+  courseId: string,
+  studentId: string,
+  options?: { autoApprove?: boolean },
+): Promise<Enrollment> {
   try {
     // Check student status - only active students can enroll
     const { data: student, error: studentError } = await supabaseAdmin
@@ -70,13 +74,14 @@ export async function enrollInCourse(courseId: string, studentId: string): Promi
     if (!prerequisiteCheck.canEnroll) {
       throw new Error(`Cannot enroll: ${prerequisiteCheck.message}`)
     }
+    const enrollmentStatus = options?.autoApprove && student.parent_id ? 'approved' : 'pending'
     const { data, error } = await supabaseAdmin
       .from('enrollments')
       .insert({
         id: crypto.randomUUID(),
         course_id: courseId,
         student_id: studentId,
-        status: 'pending',
+        status: enrollmentStatus,
         enrolled_at: new Date().toISOString(),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -84,7 +89,7 @@ export async function enrollInCourse(courseId: string, studentId: string): Promi
       .select()
       .single()
     if (error) {
-      throw new Error('Failed to enroll in course')
+      throw new Error(`Failed to enroll in course: ${error.message}`)
     }
 
     // Use the student data we already fetched above
@@ -150,13 +155,14 @@ export async function enrollInCourseWithoutPrerequisites(
       )
     }
 
+    const enrollmentStatus = options?.autoApprove && student.parent_id ? 'approved' : 'pending'
     const { data, error } = await supabaseAdmin
       .from('enrollments')
       .insert({
         id: crypto.randomUUID(),
         course_id: courseId,
         student_id: studentId,
-        status: 'pending',
+        status: enrollmentStatus,
         enrolled_at: new Date().toISOString(),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -164,7 +170,7 @@ export async function enrollInCourseWithoutPrerequisites(
       .select()
       .single()
     if (error) {
-      throw new Error('Failed to enroll in course')
+      throw new Error(`Failed to enroll in course: ${error.message}`)
     }
 
     // Use the student data we already fetched above
