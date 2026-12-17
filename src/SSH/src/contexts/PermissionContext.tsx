@@ -138,7 +138,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
   const [featureFlags, setFeatureFlags] = useState<Record<string, FeatureFlagRecord>>({})
   const [publicFeatureFlags, setPublicFeatureFlags] = useState<Record<string, FeatureFlagRecord>>({})
   const [registeredFeatureKeys, setRegisteredFeatureKeys] = useState<Set<string>>(new Set())
-  const [featureFlagsLoaded, setFeatureFlagsLoaded] = useState(false)
+  const [loadedRole, setLoadedRole] = useState<string | null>(null)
 
   useEffect(() => {
     setIsLoading(authLoading)
@@ -162,6 +162,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
 
   const activeRole = getUserRole()
   const isSuperAdmin = activeRole === 'super_admin'
+  const featureFlagsLoaded = !authLoading && loadedRole === activeRole
 
   const buildFeatureFlagMap = (
     rows: Array<{
@@ -250,6 +251,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
   }
 
   const refreshFeatureFlags = useCallback(async () => {
+    const roleToLoad = activeRole
     try {
       let allPerms: Array<{
         id: string
@@ -275,7 +277,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
       if (typeof fetch === 'function') {
         try {
           const res = await fetch(
-            `/api/ssh/permissions/flags?role=${encodeURIComponent(activeRole)}`,
+            `/api/ssh/permissions/flags?role=${encodeURIComponent(roleToLoad)}`,
             { cache: 'no-store' },
           )
           if (res.ok) {
@@ -299,8 +301,8 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
       if (!loadedFromServer) {
         const [dbPerms, activeRes, publicRes] = await Promise.all([
           fetchAllPermissions(),
-          fetchRolePermissionRows(activeRole),
-          activeRole === 'public'
+          fetchRolePermissionRows(roleToLoad),
+          roleToLoad === 'public'
             ? Promise.resolve({ data: null, error: null })
             : fetchRolePermissionRows('public'),
         ])
@@ -347,7 +349,7 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
       if (activeRows) {
         const activeMap = buildFeatureFlagMap(activeRows, permById, catalogKeyByResourceAction)
         setFeatureFlags(activeMap)
-        if (activeRole === 'public') {
+        if (roleToLoad === 'public') {
           setPublicFeatureFlags(activeMap)
         }
       }
@@ -357,9 +359,9 @@ export const PermissionProvider: React.FC<PermissionProviderProps> = ({ children
         )
       }
 
-      setFeatureFlagsLoaded(true)
+      setLoadedRole(roleToLoad)
     } catch {
-      setFeatureFlagsLoaded(true)
+      setLoadedRole(roleToLoad)
     }
   }, [activeRole])
 

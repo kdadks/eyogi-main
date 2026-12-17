@@ -7,6 +7,7 @@
  */
 
 import { supabaseAdmin } from './supabase'
+import { validateStorageUploadFile } from './storage-client'
 
 export type StorageBucket = 'media' | 'certificates' | 'certificate-templates'
 
@@ -118,6 +119,7 @@ export async function bulkDeleteFromSupabaseStorage(fileUrls: string[]): Promise
  */
 export async function uploadToMediaBucket(file: File, customPath?: string): Promise<string> {
   try {
+    validateStorageUploadFile(file)
     const fileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`
 
     // Determine subdirectory based on file type

@@ -43,7 +43,17 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
   })
   const [loading, setLoading] = useState(true)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [viewportWidth, setViewportWidth] = useState<number>(
+    typeof window !== 'undefined' ? window.innerWidth : 1440,
+  )
   const navContainerRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const location = useLocation()
   const navigate = useNavigate()
@@ -363,7 +373,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
             className="hidden lg:flex items-center flex-1 justify-center min-w-0 px-2 relative z-50"
           >
             {(() => {
-              const totalPillSlots = 7
+              const totalPillSlots = viewportWidth < 1200 ? 4 : viewportWidth < 1440 ? 5 : 7
               const maxNavSlots = headerActions.showMainSite ? totalPillSlots - 1 : totalPillSlots
               const hasOverflow = navLinks.length > maxNavSlots
               const visibleNavLinks = hasOverflow ? navLinks.slice(0, maxNavSlots - 1) : navLinks
@@ -402,7 +412,7 @@ export function GlossyHeader({ onOpenAuthModal }: GlossyHeaderProps) {
                         <Link
                           key={link.name}
                           to={link.href}
-                          className={`px-2.5 xl:px-3 py-1.5 rounded-full text-xs xl:text-sm font-medium transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
+                          className={`px-2 xl:px-2.5 2xl:px-3 py-1.5 rounded-full text-xs 2xl:text-sm font-medium transition-all duration-200 flex items-center gap-1 2xl:gap-1.5 whitespace-nowrap flex-shrink-0 relative ${
                             isActive
                               ? 'text-white bg-gradient-to-r from-orange-500 to-red-500 shadow-sm'
                               : 'text-gray-700 hover:text-orange-700 hover:bg-orange-50'

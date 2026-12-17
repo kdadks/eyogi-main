@@ -628,6 +628,7 @@ export interface TeacherAvailabilitySlot {
     id: string
     full_name?: string | null
     email?: string | null
+    teacher_code?: string | null
   }
 }
 
@@ -664,6 +665,7 @@ export interface CourseSchedule {
     id: string
     full_name?: string | null
     email?: string | null
+    teacher_code?: string | null
   }
 }
 
@@ -761,6 +763,7 @@ export interface QuizQuestion {
   question_type: 'mcq' | 'short_answer'
   options: string[]
   correct_answer?: string | null
+  explanation?: string | null
   points: number
   sort_order: number
   created_at?: string
@@ -768,7 +771,7 @@ export interface QuizQuestion {
 
 export interface Quiz {
   id: string
-  course_id: string
+  course_id?: string | null
   batch_id?: string | null
   teacher_id: string
   title: string
@@ -776,11 +779,21 @@ export interface Quiz {
   status: QuizStatus
   passing_score: number
   due_date?: string | null
+  is_standalone?: boolean
+  target_audience?: 'batch' | 'course' | 'all_students' | 'selected_students'
+  target_student_ids?: string[]
+  published_at?: string | null
   cloned_from_id?: string | null
   created_at: string
   updated_at: string
-  course?: { id: string; title: string }
-  batch?: { id: string; name: string; status?: string; is_active?: boolean }
+  course?: { id: string; title: string } | null
+  batch?: { id: string; name: string; status?: string; is_active?: boolean } | null
+  teacher?: {
+    id: string
+    full_name?: string | null
+    email?: string | null
+    teacher_code?: string | null
+  } | null
   questions?: QuizQuestion[]
 }
 
@@ -788,6 +801,9 @@ export interface QuizAnswerRecord {
   question_id: string
   answer: string
   isCorrect?: boolean
+  correct_answer?: string | null
+  teacher_comment?: string | null
+  points_earned?: number
 }
 
 export interface QuizAttempt {

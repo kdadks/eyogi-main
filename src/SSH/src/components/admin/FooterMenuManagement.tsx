@@ -630,6 +630,7 @@ export default function FooterMenuManagement() {
                       <option value="/gurukuls|Gurukuls">Gurukuls (/gurukuls)</option>
                       <option value="/gurus|Gurus">Gurus Directory (/gurus)</option>
                       <option value="/schedule|Live Schedule">Live Course Schedule (/schedule)</option>
+                      <option value="/policies|Policies">Policies &amp; Governance (/policies)</option>
                       <option value="/contact|Contact">Contact (/contact)</option>
                     </select>
                   </div>

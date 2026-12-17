@@ -1,12 +1,29 @@
 'use server'
 
 import { sendEmail } from '@/lib/email/graphEmailService'
+import { z } from 'zod'
 
-interface SendEmailRequest {
-  to: string
-  subject: string
-  message?: string
-  htmlBody?: string
+const sendEmailSchema = z.object({
+  to: z
+    .string()
+    .trim()
+    .email('Invalid recipient email address')
+    .refine((val) => !/[\r\n]/.test(val), 'Invalid header characters'),
+  subject: z
+    .string()
+    .trim()
+    .min(1, 'Subject is required')
+    .max(250, 'Subject too long')
+    .refine((val) => !/[\r\n]/.test(val), 'Invalid header characters'),
+  message: z.string().max(20000).optional(),
+  htmlBody: z.string().max(100000).optional(),
+})
+
+function sanitizeEmailHtml(html: string): string {
+  return html
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '')
 }
 
 /**
@@ -104,18 +121,24 @@ function generateBulkEmailHTML(message: string): string {
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as SendEmailRequest
+    const rawBody = await req.json().catch(() => null)
+    const parsed = sendEmailSchema.safeParse(rawBody)
 
-    if (!body.to || !body.subject || (!body.message && !body.htmlBody)) {
-      return Response.json({ error: 'Missing required fields' }, { status: 400 })
+    if (!parsed.success || (!parsed.data.message && !parsed.data.htmlBody)) {
+      return Response.json(
+        { error: parsed.success ? 'Missing message body' : parsed.error.issues[0]?.message || 'Invalid request' },
+        { status: 400 },
+      )
     }
 
-    // If htmlBody is provided, use it directly; otherwise, generate from message
-    const htmlContent = body.htmlBody || generateBulkEmailHTML(body.message!)
+    const { to, subject, message, htmlBody } = parsed.data
+
+    // Sanitize raw HTML to strip scripts, inline event handlers, and javascript: URIs
+    const htmlContent = htmlBody ? sanitizeEmailHtml(htmlBody) : generateBulkEmailHTML(message!)
 
     const emailSent = await sendEmail({
-      to: body.to,
-      subject: body.subject,
+      to,
+      subject,
       body: htmlContent,
     })
 

@@ -90,3 +90,29 @@ export function sanitizeBasicHtml(html: string): string {
 
   return DOMPurify.sanitize(html, config) as string
 }
+
+/**
+ * Escapes plain text for safe interpolation into HTML templates (e.g. emails or preview documents).
+ */
+export function escapeHtml(value: string | null | undefined): string {
+  if (!value) return ''
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * Sanitizes a user-provided search string before embedding into a PostgREST `.or()` filter
+ * so filter delimiters (`,`, `(`, `)`, `*`, `\`) cannot alter query predicates.
+ */
+export function sanitizePostgrestSearch(value: string | null | undefined): string {
+  if (!value) return ''
+  return String(value)
+    .replace(/[,()*\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120)
+}

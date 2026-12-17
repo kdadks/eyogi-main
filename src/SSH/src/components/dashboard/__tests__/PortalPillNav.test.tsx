@@ -94,4 +94,38 @@ describe('PortalPillNav', () => {
 
     expect(onSelect).toHaveBeenCalledWith('tab-3')
   })
+
+  it('aligns expanded More dropdown to left-0 when button is near left viewport edge so left side never cuts', () => {
+    const onSelect = vi.fn()
+    act(() => {
+      root.render(
+        <PortalPillNav items={buildItems(9)} activeId="tab-1" onSelect={onSelect} />,
+      )
+    })
+
+    const moreButton = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('More'),
+    ) as HTMLButtonElement
+    const wrapper = moreButton.parentElement as HTMLDivElement
+    vi.spyOn(wrapper, 'getBoundingClientRect').mockReturnValue({
+      left: 110,
+      right: 175,
+      top: 60,
+      bottom: 92,
+      width: 65,
+      height: 32,
+      x: 110,
+      y: 60,
+      toJSON: () => ({}),
+    })
+
+    act(() => {
+      moreButton.click()
+    })
+
+    const menu = container.querySelector('[role="menu"]') as HTMLElement
+    expect(menu).not.toBeNull()
+    expect(menu.className).toContain('left-0')
+    expect(menu.className).not.toContain('right-0')
+  })
 })

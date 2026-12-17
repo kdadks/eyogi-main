@@ -49,11 +49,15 @@ import EnterpriseCourseDashboard from '../admin/EnterpriseCourseDashboard'
 import AdminAnalytics from '../admin/AdminAnalytics'
 import QuizManager from '../quiz/QuizManager'
 import FeedbackHub from '../feedback/FeedbackHub'
+import EnterpriseDocumentLibrary from '../admin/EnterpriseDocumentLibrary'
+import PolicyManagement from '../admin/PolicyManagement'
+import CourseMaterialManagement from '../materials/CourseMaterialManagement'
 
 export type TeacherAdminModuleId =
   | 'overview'
   | 'students'
   | 'teachers'
+  | 'teacher-approvals'
   | 'courses'
   | 'assignments'
   | 'enrollments'
@@ -62,6 +66,9 @@ export type TeacherAdminModuleId =
   | 'certificates'
   | 'batches'
   | 'compliance'
+  | 'documents'
+  | 'policies'
+  | 'materials'
   | 'gurukuls'
   | 'course-executive'
   | 'analytics'
@@ -95,9 +102,9 @@ const TEACHER_ADMIN_MODULES: ModuleDefinition[] = [
   },
   {
     id: 'teachers',
-    label: '3. Teacher Management',
-    shortLabel: 'Teachers',
-    description: 'Guru profiles, qualifications, and onboarding status',
+    label: '3. Teachers & Approvals',
+    shortLabel: 'Teachers & Approvals',
+    description: 'Guru directory, onboarding NDAs, compliance reviews & account approvals',
     icon: UserGroupIcon,
     permission: { resource: 'users', action: 'read' },
   },
@@ -203,6 +210,30 @@ const TEACHER_ADMIN_MODULES: ModuleDefinition[] = [
     description: 'Monitor teacher-to-student evaluations and parent course feedback',
     icon: ChatBubbleLeftRightIcon,
   },
+  {
+    id: 'documents',
+    label: '18. Document Library & Authoring',
+    shortLabel: 'Document Library & Authoring',
+    description: 'Irish-law document authoring, templates, and Module 3 assignments',
+    icon: DocumentDuplicateIcon,
+    permission: { resource: 'documents', action: 'manage' },
+  },
+  {
+    id: 'policies',
+    label: '19. Policies & SOPs',
+    shortLabel: 'Policies & SOPs',
+    description: 'Irish-law charity/children policies, SOPs, and acknowledgment compliance',
+    icon: ShieldCheckIcon,
+    permission: { resource: 'policies', action: 'manage' },
+  },
+  {
+    id: 'materials',
+    label: '20. Course Materials (DRM)',
+    shortLabel: 'Course Materials (DRM)',
+    description: 'Review teacher-submitted course materials and manage templates',
+    icon: BookOpenIcon,
+    permission: { resource: 'materials', action: 'read' },
+  },
 ]
 
 const SIDEBAR_CATEGORIES: Array<{
@@ -232,6 +263,7 @@ const SIDEBAR_CATEGORIES: Array<{
       'schedule',
       'quizzes',
       'feedback',
+      'materials',
     ],
   },
   {
@@ -242,7 +274,7 @@ const SIDEBAR_CATEGORIES: Array<{
   {
     id: 'compliance',
     label: 'Compliance & Security',
-    moduleIds: ['compliance'],
+    moduleIds: ['compliance', 'documents', 'policies'],
   },
 ]
 
@@ -795,6 +827,11 @@ const TeacherAdminSuiteContent: React.FC = () => {
           )}
           {activeModule === 'students' && <StudentManagement />}
           {activeModule === 'teachers' && <TeacherManagement />}
+          {activeModule === 'teacher-approvals' && (
+            <FeatureGate featureKey="teacher_onboarding_nda">
+              <TeacherManagement initialTab="approvals" />
+            </FeatureGate>
+          )}
           {activeModule === 'courses' && <CourseManagement />}
           {activeModule === 'assignments' && <CourseAssignmentManagement />}
           {activeModule === 'enrollments' && <EnrollmentManagement />}
@@ -808,6 +845,21 @@ const TeacherAdminSuiteContent: React.FC = () => {
           {activeModule === 'analytics' && <AdminAnalytics />}
           {activeModule === 'quizzes' && <QuizManager mode="admin" />}
           {activeModule === 'feedback' && <FeedbackHub mode="admin" />}
+          {activeModule === 'documents' && (
+            <FeatureGate featureKey="enterprise_document_library">
+              <EnterpriseDocumentLibrary />
+            </FeatureGate>
+          )}
+          {activeModule === 'policies' && (
+            <FeatureGate featureKey="policy_sop_management">
+              <PolicyManagement />
+            </FeatureGate>
+          )}
+          {activeModule === 'materials' && (
+            <FeatureGate featureKey="course_materials_drm">
+              <CourseMaterialManagement mode="teacher_admin" />
+            </FeatureGate>
+          )}
         </main>
       </div>
     </div>

@@ -9,6 +9,7 @@ import MediaSelector from '../MediaSelector'
 import BackgroundStylingField from './BackgroundStylingField'
 import RichTextEditor from './RichTextEditor'
 import type { MediaFile } from '../../lib/api/media'
+import { sanitizeHtml } from '../../utils/sanitize'
 
 interface Props {
   slug?: string
@@ -262,7 +263,7 @@ function HeroSection({ settings, updateSetting }: SectionProps) {
           {settings.hero_description && (
             <div
               className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-              dangerouslySetInnerHTML={{ __html: settings.hero_description }}
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.hero_description) }}
             />
           )}
         </FormField>
@@ -373,9 +374,12 @@ function MissionSection({ settings, updateSetting }: SectionProps) {
                     onError={(e) => {
                       e.currentTarget.style.display = 'none'
                       const fallback = e.currentTarget.parentElement
-                      if (fallback)
-                        fallback.innerHTML =
-                          '<div class="text-gray-400 text-center"><div class="text-4xl">📷</div></div>'
+                      if (fallback) {
+                        const placeholder = document.createElement('div')
+                        placeholder.className = 'text-gray-400 text-center text-4xl'
+                        placeholder.textContent = '📷'
+                        fallback.replaceChildren(placeholder)
+                      }
                     }}
                   />
                 </div>
@@ -837,9 +841,12 @@ function TeamSection({ settings, updateSetting }: SectionProps) {
                         onError={(e) => {
                           e.currentTarget.style.display = 'none'
                           const fallback = e.currentTarget.parentElement
-                          if (fallback)
-                            fallback.innerHTML =
-                              '<div class="text-gray-400 text-center"><div class="text-2xl">📷</div></div>'
+                          if (fallback) {
+                            const placeholder = document.createElement('div')
+                            placeholder.className = 'text-gray-400 text-center text-2xl'
+                            placeholder.textContent = '📷'
+                            fallback.replaceChildren(placeholder)
+                          }
                         }}
                       />
                     </div>
@@ -963,7 +970,7 @@ function VisionSection({ settings, updateSetting }: SectionProps) {
         {settings.vision_description && (
           <div
             className="mt-2 p-2 bg-gray-50 border border-gray-200 rounded text-sm text-gray-700"
-            dangerouslySetInnerHTML={{ __html: settings.vision_description }}
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(settings.vision_description) }}
           />
         )}
       </FormField>

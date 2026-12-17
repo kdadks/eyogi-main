@@ -25,6 +25,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { AboutPageCMSSettings } from '../lib/api/aboutPageCMS'
 import { supabase } from '../lib/supabase'
+import { sanitizeHtml } from '../utils/sanitize'
 
 const iconMap: { [key: string]: React.FC<{ className?: string }> } = {
   StarIcon,
@@ -262,7 +263,7 @@ export default function AboutPage() {
                     <div
                       className="text-lg text-gray-600 mb-8 ql-editor ql-blank=false"
                       dangerouslySetInnerHTML={{
-                        __html: cmsData.mission_description,
+                        __html: sanitizeHtml(cmsData.mission_description),
                       }}
                     />
                   )}
@@ -447,7 +448,7 @@ export default function AboutPage() {
                   <div
                     className="text-lg text-gray-600 mb-8"
                     dangerouslySetInnerHTML={{
-                      __html: cmsData.vision_description,
+                      __html: sanitizeHtml(cmsData.vision_description),
                     }}
                   />
                 )}

@@ -18,6 +18,7 @@ import {
   getComplianceStats,
   markComplianceAsComplete,
 } from '../../lib/api/compliance'
+import { getTeacherOnboardingState } from '../../lib/api/teacherOnboarding'
 import ComplianceFormModal from './ComplianceFormModal'
 import type { ComplianceChecklistItem, ComplianceStats, UserRole } from '../../types/compliance'
 
@@ -37,14 +38,26 @@ export default function ComplianceChecklist({
   const [stats, setStats] = useState<ComplianceStats | null>(null)
   const [selectedItem, setSelectedItem] = useState<ComplianceChecklistItem | null>(null)
   const [showFormModal, setShowFormModal] = useState(false)
+  const [ndaWorkflowSigned, setNdaWorkflowSigned] = useState<boolean>(false)
 
   const loadComplianceData = useCallback(async () => {
     setLoading(true)
     try {
-      const [checklistItems, complianceStats] = await Promise.all([
+      const [checklistItems, complianceStats, onboardingState] = await Promise.all([
         getUserComplianceStatus(userId, userRole),
         getComplianceStats(userId, userRole),
+        userRole === 'teacher' && userId
+          ? getTeacherOnboardingState(userId).catch(() => null)
+          : Promise.resolve(null),
       ])
+
+      if (onboardingState) {
+        const signed =
+          (onboardingState.onboarding_stage === 'nda_signed' ||
+            onboardingState.onboarding_stage === 'approved') &&
+          onboardingState.pendingDocuments.length === 0
+        setNdaWorkflowSigned(signed)
+      }
 
       setItems(checklistItems)
       setStats(complianceStats)
@@ -60,7 +73,16 @@ export default function ComplianceChecklist({
     loadComplianceData()
   }, [loadComplianceData])
 
+  const isNdaWorkflowItem = (item: ComplianceChecklistItem) =>
+    userRole === 'teacher' && /\bnda\b|non[-\s]?disclosure/i.test(item.title)
+
   const handleCheckboxChange = async (item: ComplianceChecklistItem) => {
+    if (isNdaWorkflowItem(item)) {
+      toast('NDA status is automatically synced with the NDA signing workflow and cannot be edited manually.', {
+        icon: '🔒',
+      })
+      return
+    }
     // Don't allow unchecking or re-checking submitted/approved items
     if (item.status === 'submitted' || item.status === 'approved') {
       toast('This item has already been submitted for review', { icon: 'ℹ️' })
@@ -254,6 +276,11 @@ export default function ComplianceChecklist({
             items.map((item, index) => {
               const overdue = isOverdue(item)
               const daysUntilDue = item.due_date ? getDaysUntilDue(item.due_date) : null
+              const ndaLocked = isNdaWorkflowItem(item)
+              const isChecked = ndaLocked
+                ? ndaWorkflowSigned
+                : item.status === 'submitted' || item.status === 'approved'
+              const isLocked = ndaLocked || item.status === 'submitted' || item.status === 'approved'
 
               return (
                 <motion.div
@@ -266,11 +293,11 @@ export default function ComplianceChecklist({
                     className={`p-4 rounded-lg border transition-all duration-200 ${
                       item.status === 'rejected'
                         ? 'bg-red-50 border-red-300 hover:border-red-400 cursor-pointer'
-                        : item.status === 'approved'
+                        : item.status === 'approved' || (ndaLocked && ndaWorkflowSigned)
                           ? 'bg-green-50 border-green-200'
                           : item.status === 'submitted'
                             ? 'bg-blue-100 border-blue-300'
-                            : item.has_form && item.can_submit
+                            : item.has_form && item.can_submit && !ndaLocked
                               ? 'cursor-pointer hover:bg-gray-50 border-gray-200 hover:border-blue-300'
                               : 'border-gray-200'
                     } ${overdue && item.status !== 'approved' ? 'border-red-400 bg-red-100' : ''}`}
@@ -281,13 +308,20 @@ export default function ComplianceChecklist({
                       <div className="flex items-start mt-1 mr-3">
                         <input
                           type="checkbox"
-                          checked={item.status === 'submitted' || item.status === 'approved'}
+                          checked={isChecked}
                           onChange={() => handleCheckboxChange(item)}
-                          disabled={item.status === 'submitted' || item.status === 'approved'}
-                          className={`h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer
+                          disabled={isLocked}
+                          readOnly={ndaLocked}
+                          title={
+                            ndaLocked
+                              ? 'Controlled automatically by NDA signature workflow'
+                              : undefined
+                          }
+                          className={`h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 ${
+                            isLocked ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
+                          }
                             ${item.status === 'submitted' ? 'bg-blue-100' : ''}
-                            ${item.status === 'approved' ? 'bg-green-100' : ''}
-                            ${item.status === 'submitted' || item.status === 'approved' ? 'cursor-not-allowed' : ''}
+                            ${isChecked && !ndaLocked ? 'bg-green-100' : ''}
                           `}
                           onClick={(e) => e.stopPropagation()}
                         />

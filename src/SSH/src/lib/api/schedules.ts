@@ -320,7 +320,7 @@ export async function getTeacherAvailability(filters?: {
     .select(
       `
       *,
-      teacher:profiles!teacher_availability_teacher_id_fkey(id, full_name, email)
+      teacher:profiles!teacher_availability_teacher_id_fkey(id, full_name, email, teacher_code)
     `,
     )
     .order('is_recurring', { ascending: false })
@@ -336,7 +336,37 @@ export async function getTeacherAvailability(filters?: {
     console.error('Error fetching teacher availability:', error)
     return []
   }
-  return (data || []) as TeacherAvailabilitySlot[]
+
+  const rows = (data || []) as TeacherAvailabilitySlot[]
+  const missingTeacherIds = Array.from(
+    new Set(rows.filter((r) => !r.teacher && r.teacher_id).map((r) => r.teacher_id)),
+  )
+  const fallbackTeacherMap = new Map<
+    string,
+    { id: string; full_name?: string | null; email?: string | null; teacher_code?: string | null }
+  >()
+  if (missingTeacherIds.length > 0) {
+    const { data: profilesData } = await supabaseAdmin
+      .from('profiles')
+      .select('id, full_name, email, teacher_code')
+      .in('id', missingTeacherIds)
+    ;(profilesData || []).forEach((p) => {
+      const dec = decryptProfileFields(p as Record<string, unknown>) as {
+        id: string
+        full_name?: string | null
+        email?: string | null
+        teacher_code?: string | null
+      }
+      fallbackTeacherMap.set(dec.id, dec)
+    })
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    teacher: row.teacher
+      ? (decryptProfileFields(row.teacher as Record<string, unknown>) as TeacherAvailabilitySlot['teacher'])
+      : fallbackTeacherMap.get(row.teacher_id),
+  }))
 }
 
 export async function createTeacherAvailability(payload: {
@@ -407,7 +437,7 @@ export async function updateTeacherAvailability(
     .select(
       `
       *,
-      teacher:profiles!teacher_availability_teacher_id_fkey(id, full_name, email)
+      teacher:profiles!teacher_availability_teacher_id_fkey(id, full_name, email, teacher_code)
     `,
     )
     .single()
@@ -417,7 +447,13 @@ export async function updateTeacherAvailability(
   }
 
   let conflictingSchedules: CourseSchedule[] = []
-  const updated = data as TeacherAvailabilitySlot
+  const rawUpdated = data as TeacherAvailabilitySlot
+  const updated: TeacherAvailabilitySlot = {
+    ...rawUpdated,
+    teacher: rawUpdated.teacher
+      ? (decryptProfileFields(rawUpdated.teacher as Record<string, unknown>) as TeacherAvailabilitySlot['teacher'])
+      : rawUpdated.teacher,
+  }
   if (updated.is_available === false && updated.specific_date && updated.teacher_id) {
     const existing = await getCourseSchedules({
       teacher_id: updated.teacher_id,

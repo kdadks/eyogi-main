@@ -4,6 +4,7 @@ import { generateCourseSlug, generateSlug } from '../utils'
 import { queryCache, CACHE_DURATIONS, createCacheKey } from '../cache'
 import { generateCourseNumber } from '../course-number-generator'
 import { decryptProfileFields } from '../encryption'
+import { sanitizePostgrestSearch } from '../../utils/sanitize'
 export async function getCourses(filters?: {
   gurukul_id?: string
   level?: string
@@ -75,7 +76,10 @@ export async function getCourses(filters?: {
     }
 
     if (filters?.search) {
-      query = query.or(`title.ilike.%${filters.search}%,description.ilike.%${filters.search}%`)
+      const safeSearch = sanitizePostgrestSearch(filters.search)
+      if (safeSearch) {
+        query = query.or(`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`)
+      }
     }
 
     const { data, error, count } = await query

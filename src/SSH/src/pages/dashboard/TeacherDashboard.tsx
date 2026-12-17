@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
 import { usePermissions } from '../../contexts/PermissionContext'
@@ -66,6 +66,16 @@ import DashboardComplianceSection from '../../components/compliance/DashboardCom
 import AttendanceManagement from '../../components/admin/AttendanceManagement'
 import QuizManager from '../../components/quiz/QuizManager'
 import FeedbackHub from '../../components/feedback/FeedbackHub'
+import CourseMaterialManagement from '../../components/materials/CourseMaterialManagement'
+import PublicPoliciesPage from '../../pages/PublicPoliciesPage'
+import TeacherAvailabilityCalendar from '../../components/teacher/TeacherAvailabilityCalendar'
+import EmbeddedNDAModal from '../../components/onboarding/EmbeddedNDAModal'
+import TeacherDocumentsPanel from '../../components/teacher/TeacherDocumentsPanel'
+import {
+  getTeacherOnboardingState,
+  type TeacherDocumentTask,
+  type TeacherOnboardingStage,
+} from '../../lib/api/teacherOnboarding'
 import ConsentStatusBadge from '../../components/consent/ConsentStatusBadge'
 import ConsentAuditModal from '../../components/consent/ConsentAuditModal'
 import { getStudentsConsent, getStudentConsent, StudentConsent } from '../../lib/api/consent'
@@ -196,9 +206,11 @@ export default function TeacherDashboard() {
   const [showCreateCourse, setShowCreateCourse] = useState(false)
   const [showEditCourse, setShowEditCourse] = useState(false)
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
+  const [materialsCourseTarget, setMaterialsCourseTarget] = useState<Course | null>(null)
   const [savingCourse, setSavingCourse] = useState(false)
   const [slugError, setSlugError] = useState<string>('')
   const { tab: routeTab } = useParams<{ tab?: string }>()
+  const location = useLocation()
   const navigate = useNavigate()
   const validTabs = [
     'overview',
@@ -207,25 +219,42 @@ export default function TeacherDashboard() {
     'certificates',
     'batches',
     'attendance',
+    'availability',
     'quizzes',
     'feedback',
+    'documents',
+    'policies',
     'analytics',
     'settings',
   ] as const
   type TeacherTab = (typeof validTabs)[number]
-  const resolvedRouteTab: TeacherTab = validTabs.includes(routeTab as TeacherTab)
-    ? (routeTab as TeacherTab)
-    : 'overview'
+  const pathSubTab = location.pathname.startsWith('/dashboard/teacher/')
+    ? location.pathname.slice('/dashboard/teacher/'.length).split('/')[0]
+    : undefined
+  const effectiveRouteTab = routeTab || pathSubTab
+  const resolvedRouteTab: TeacherTab =
+    effectiveRouteTab === 'materials'
+      ? 'courses'
+      : effectiveRouteTab === 'schedule'
+        ? 'availability'
+        : validTabs.includes(effectiveRouteTab as TeacherTab)
+          ? (effectiveRouteTab as TeacherTab)
+          : 'overview'
 
   const [activeView, setActiveView] = useState<TeacherTab>(resolvedRouteTab)
 
   useEffect(() => {
-    if (routeTab && validTabs.includes(routeTab as TeacherTab)) {
-      setActiveView(routeTab as TeacherTab)
-    } else if (!routeTab) {
+    if (effectiveRouteTab === 'materials') {
+      setActiveView('courses')
+      navigate('/dashboard/teacher/courses', { replace: true })
+    } else if (effectiveRouteTab === 'schedule') {
+      setActiveView('availability')
+    } else if (effectiveRouteTab && validTabs.includes(effectiveRouteTab as TeacherTab)) {
+      setActiveView(effectiveRouteTab as TeacherTab)
+    } else if (!effectiveRouteTab) {
       setActiveView('overview')
     }
-  }, [routeTab])
+  }, [effectiveRouteTab, navigate])
   const [activeStudentsView, setActiveStudentsView] = useState<'registered' | 'enrolled'>(
     'registered',
   )
@@ -282,6 +311,36 @@ export default function TeacherDashboard() {
   const [showNotifications, setShowNotifications] = useState(false)
   const notificationRef = useRef<HTMLDivElement>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [onboardingStage, setOnboardingStage] = useState<TeacherOnboardingStage | null>(null)
+  const [pendingNdaDocs, setPendingNdaDocs] = useState<TeacherDocumentTask[]>([])
+  const [allAssignedDocs, setAllAssignedDocs] = useState<TeacherDocumentTask[]>([])
+  const [activeSignDocs, setActiveSignDocs] = useState<TeacherDocumentTask[]>([])
+  const [showNdaModal, setShowNdaModal] = useState(false)
+
+  const refreshOnboardingDocs = async (openModalIfPending = false) => {
+    if (!user?.id) return
+    try {
+      const state = await getTeacherOnboardingState(user.id)
+      setOnboardingStage(state.onboarding_stage)
+      setPendingNdaDocs(state.pendingDocuments)
+      setAllAssignedDocs(state.allDocuments)
+      if (
+        openModalIfPending &&
+        (state.onboarding_stage === 'nda_pending' || state.pendingDocuments.length > 0)
+      ) {
+        setActiveSignDocs(state.pendingDocuments)
+        setShowNdaModal(true)
+      }
+    } catch {
+      // Ignore transient load error
+    }
+  }
+
+  useEffect(() => {
+    if (!user?.id) return
+    refreshOnboardingDocs(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.status])
 
   // Track which data sets have been loaded for lazy loading
   const [loadedDataSets, setLoadedDataSets] = useState({
@@ -1818,8 +1877,8 @@ export default function TeacherDashboard() {
         transition={{ duration: 0.6 }}
         className="bg-white/80 backdrop-blur-xl border-b border-white/20 sticky top-0 z-40 shadow-lg"
       >
-        <div className="w-full px-3 sm:px-4 lg:px-6 py-3 sm:py-4 lg:py-8">
-          <div className="flex items-center justify-between gap-3 sm:gap-4">
+        <div className="w-full px-3 sm:px-4 lg:px-6 py-3 sm:py-4 lg:py-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
             <motion.div
               initial={{ scale: 0, rotate: -180 }}
               animate={{ scale: 1, rotate: 0 }}
@@ -2069,8 +2128,8 @@ export default function TeacherDashboard() {
             </div>
           </div>
 
-          {/* Teacher Approval Status Banner */}
-          {user?.status !== 'active' && (
+          {/* Teacher Approval & Assigned Agreements Banner */}
+          {(user?.status !== 'active' || pendingNdaDocs.length > 0) && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -2084,14 +2143,47 @@ export default function TeacherDashboard() {
                   </div>
                   <div className="flex-1">
                     <h3 className="text-sm font-semibold text-yellow-900 mb-1">
-                      Teacher Role Pending Approval
+                      {pendingNdaDocs.length > 0
+                        ? `Action Required: ${pendingNdaDocs.length} Agreement${pendingNdaDocs.length > 1 ? 's' : ''} Pending Review & Signature`
+                        : onboardingStage === 'nda_signed'
+                          ? 'NDA Received — Pending Admin Approval'
+                          : onboardingStage === 'nda_pending'
+                            ? 'Mandatory NDA Signature Required'
+                            : 'Teacher Role Pending Approval'}
                     </h3>
                     <p className="text-sm text-yellow-800">
-                      Your teacher account is currently under review. Once a Business Admin or Super
-                      Admin approves your role, you'll have full access to create and manage
-                      courses. In the meantime, you can explore the dashboard and familiarize
-                      yourself with the platform.
+                      {pendingNdaDocs.length > 0
+                        ? 'Administration has issued agreement(s) requiring your review, download, electronic signature, or signed copy upload.'
+                        : onboardingStage === 'nda_signed'
+                          ? 'Your NDA has been received. Account is awaiting Admin verification.'
+                          : onboardingStage === 'nda_pending'
+                            ? 'Please complete and sign your mandatory NDA document before your account can be verified by an Administrator.'
+                            : "Your teacher account is currently under review. Once a Business Admin or Super Admin approves your role, you'll have full access to create and manage courses."}
                     </p>
+                    {pendingNdaDocs.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setActiveSignDocs(pendingNdaDocs)
+                            setShowNdaModal(true)
+                          }}
+                          className="bg-orange-600 hover:bg-orange-700 text-white"
+                        >
+                          Review &amp; Sign Pending Agreement ({pendingNdaDocs.length})
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setActiveView('documents')
+                            navigate('/dashboard/teacher/documents')
+                          }}
+                        >
+                          Open Documents &amp; NDAs Tab
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2108,6 +2200,8 @@ export default function TeacherDashboard() {
             <PortalPillNav
               ariaLabel="Teacher portal navigation"
               activeId={activeView}
+              maxSlots={7}
+              compactMaxSlots={5}
               onSelect={(id) => {
                 const nextTab = id as TeacherTab
                 setActiveView(nextTab)
@@ -2165,6 +2259,13 @@ export default function TeacherDashboard() {
                   permission: { resource: 'batches', action: 'read' },
                 },
                 {
+                  id: 'availability',
+                  name: 'Availability',
+                  icon: CalendarIcon,
+                  badge: null,
+                  featureKey: 'teacher_availability',
+                },
+                {
                   id: 'quizzes',
                   name: 'Quizzes',
                   icon: ClipboardDocumentCheckIcon,
@@ -2179,6 +2280,20 @@ export default function TeacherDashboard() {
                   featureKey: 'bidirectional_feedback',
                 },
                 {
+                  id: 'documents',
+                  name: 'Documents & NDAs',
+                  icon: DocumentTextIcon,
+                  badge: pendingNdaDocs.length > 0 ? pendingNdaDocs.length : null,
+                  featureKeys: ['teacher_onboarding_nda', 'enterprise_document_library'],
+                },
+                {
+                  id: 'policies',
+                  name: 'Policies & SOPs',
+                  icon: DocumentTextIcon,
+                  badge: null,
+                  featureKey: 'policy_sop_management',
+                },
+                {
                   id: 'settings',
                   name: 'Profile',
                   icon: Cog6ToothIcon,
@@ -2186,6 +2301,9 @@ export default function TeacherDashboard() {
                   permission: { resource: 'settings', action: 'view' },
                 },
               ].filter((tab) => {
+                if ('featureKeys' in tab && Array.isArray(tab.featureKeys)) {
+                  return tab.featureKeys.some((k) => isFeatureEnabled(k))
+                }
                 if ('featureKey' in tab && tab.featureKey) {
                   return isFeatureEnabled(tab.featureKey)
                 }
@@ -2628,18 +2746,18 @@ export default function TeacherDashboard() {
                               </span>
                             </div>
                           </div>
-                          <div className="flex items-center space-x-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={() => openEditCourse(course)}
                               disabled={savingCourse}
-                              className="flex-1 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white border-0 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                              className="flex-1 min-w-[80px] bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white border-0 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               <PencilIcon className="h-4 w-4 mr-1" />
                               Edit
                             </Button>
-                            <Link to={generateCourseUrl(course)} className="flex-1">
+                            <Link to={generateCourseUrl(course)} className="flex-1 min-w-[80px]">
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -2653,6 +2771,17 @@ export default function TeacherDashboard() {
                                 View
                               </Button>
                             </Link>
+                            {isFeatureEnabled('course_materials_drm') && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setMaterialsCourseTarget(course)}
+                                className="flex-1 min-w-[95px] bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white border-0 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-0.5"
+                              >
+                                <BookOpenIcon className="h-4 w-4 mr-1" />
+                                Materials
+                              </Button>
+                            )}
                             {pendingCertificates > 0 && (
                               <Button
                                 size="sm"
@@ -2680,6 +2809,18 @@ export default function TeacherDashboard() {
                       </Card>
                     )
                   })}
+                </div>
+              )}
+              {materialsCourseTarget && isFeatureEnabled('course_materials_drm') && (
+                <div className="fixed inset-0 z-[160] bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 pt-6">
+                  <div className="bg-white rounded-2xl shadow-2xl max-w-6xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+                    <CourseMaterialManagement
+                      mode="teacher"
+                      initialCourseId={materialsCourseTarget.id}
+                      compactHeader
+                      onClose={() => setMaterialsCourseTarget(null)}
+                    />
+                  </div>
                 </div>
               )}
             </motion.div>
@@ -4406,6 +4547,19 @@ export default function TeacherDashboard() {
             </motion.div>
           )}
 
+          {/* Teacher Availability & Schedule Tab */}
+          {activeView === 'availability' && isFeatureEnabled('teacher_availability') && user?.id && (
+            <motion.div
+              key="availability"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <TeacherAvailabilityCalendar teacherId={user.id} />
+            </motion.div>
+          )}
+
           {/* Feedback Tab */}
           {activeView === 'feedback' && isFeatureEnabled('bidirectional_feedback') && (
             <motion.div
@@ -4416,6 +4570,44 @@ export default function TeacherDashboard() {
               transition={{ duration: 0.4 }}
             >
               <FeedbackHub mode="teacher" />
+            </motion.div>
+          )}
+
+          {/* Teacher Documents & NDAs Tab */}
+          {activeView === 'documents' &&
+            (isFeatureEnabled('teacher_onboarding_nda') ||
+              isFeatureEnabled('enterprise_document_library')) &&
+            user?.id && (
+              <motion.div
+                key="documents"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -20 }}
+                transition={{ duration: 0.4 }}
+              >
+                <TeacherDocumentsPanel
+                  userId={user.id}
+                  teacherName={user.full_name || user.email || 'Teacher'}
+                  documents={allAssignedDocs}
+                  onOpenSignModal={(doc) => {
+                    setActiveSignDocs([doc])
+                    setShowNdaModal(true)
+                  }}
+                  onRefresh={() => refreshOnboardingDocs(false)}
+                />
+              </motion.div>
+            )}
+
+          {/* Policies & SOPs Tab */}
+          {activeView === 'policies' && isFeatureEnabled('policy_sop_management') && (
+            <motion.div
+              key="policies"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <PublicPoliciesPage portalMode={true} />
             </motion.div>
           )}
 
@@ -4474,6 +4666,48 @@ export default function TeacherDashboard() {
                         <p className="text-gray-900 font-semibold">
                           {user?.teacher_code || 'Not assigned'}
                         </p>
+                      </div>
+                      <div className="pt-1">
+                        <label className="text-sm font-medium text-gray-500 block mb-1">
+                          NDA Agreement Status
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <label className="inline-flex items-center gap-2 text-sm text-gray-800 cursor-not-allowed select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(
+                                (onboardingStage === 'nda_signed' ||
+                                  onboardingStage === 'approved') &&
+                                  pendingNdaDocs.length === 0,
+                              )}
+                              disabled
+                              readOnly
+                              aria-label="NDA Signed"
+                              className="h-4 w-4 rounded border-gray-300 text-emerald-600 cursor-not-allowed opacity-90"
+                            />
+                            <span className="font-medium">
+                              {(onboardingStage === 'nda_signed' || onboardingStage === 'approved') &&
+                              pendingNdaDocs.length === 0
+                                ? 'NDA Signed'
+                                : 'NDA Signature Pending'}
+                            </span>
+                          </label>
+                          <span className="text-xs text-gray-500">
+                            (Managed automatically by NDA workflow)
+                          </span>
+                          {(pendingNdaDocs.length > 0 || onboardingStage === 'nda_pending') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveSignDocs(pendingNdaDocs)
+                                setShowNdaModal(true)
+                              }}
+                              className="text-xs font-semibold text-orange-600 hover:underline cursor-pointer"
+                            >
+                              Sign NDA Now →
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-gray-500">Phone</label>
@@ -4566,13 +4800,13 @@ export default function TeacherDashboard() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[160] p-2 sm:p-4 pt-6"
         >
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
-            className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl max-w-6xl w-full max-h-[98vh] sm:max-h-[95vh] overflow-hidden flex flex-col"
+            className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col"
           >
             {/* Header */}
             <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-3 sm:p-4 text-white">
@@ -5141,13 +5375,13 @@ export default function TeacherDashboard() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[160] p-2 sm:p-4 pt-6"
         >
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
-            className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl max-w-6xl w-full max-h-[98vh] sm:max-h-[95vh] overflow-hidden flex flex-col"
+            className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col"
           >
             {/* Header */}
             <div className="bg-gradient-to-r from-emerald-600 to-teal-600 p-3 sm:p-4 text-white">
@@ -6459,32 +6693,10 @@ export default function TeacherDashboard() {
 
                           toast.dismiss()
 
-                          // Open preview in new window
-                          const previewWindow = window.open('', '_blank')
-                          if (previewWindow) {
-                            previewWindow.document.write(`
-                              <!DOCTYPE html>
-                              <html>
-                                <head>
-                                  <title>Certificate Preview</title>
-                                  <style>
-                                    body { margin: 0; padding: 20px; background: #f3f4f6; }
-                                    iframe { width: 100%; height: 90vh; border: none; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-                                    .header { text-align: center; margin-bottom: 20px; }
-                                    h1 { color: #1f2937; }
-                                    .note { color: #6b7280; font-style: italic; }
-                                  </style>
-                                </head>
-                                <body>
-                                  <div class="header">
-                                    <h1>Certificate Preview</h1>
-                                    <p class="note">Preview for the first student. All ${bulkEligibleEnrollments.length} certificates will use this template.</p>
-                                  </div>
-                                  <iframe src="${previewUrl}"></iframe>
-                                </body>
-                              </html>
-                            `)
-                            previewWindow.document.close()
+                          // Open preview safely in new tab without document.write HTML injection
+                          const previewWindow = window.open(previewUrl, '_blank', 'noopener,noreferrer')
+                          if (!previewWindow) {
+                            toast.error('Please allow pop-ups to view certificate preview')
                           }
                         } catch (error) {
                           toast.dismiss()
@@ -7167,6 +7379,28 @@ export default function TeacherDashboard() {
           onUpdate={() => {
             // Refresh user data after profile update
             window.location.reload()
+          }}
+        />
+      )}
+
+      {/* Mandatory Teacher Onboarding & NDA Modal (Module 3 & Module 5) */}
+      {showNdaModal && user?.id && (activeSignDocs.length > 0 || pendingNdaDocs.length > 0) && (
+        <EmbeddedNDAModal
+          isOpen={showNdaModal}
+          userId={user.id}
+          defaultLegalName={user.full_name || ''}
+          documents={activeSignDocs.length > 0 ? activeSignDocs : pendingNdaDocs}
+          allowClose={onboardingStage !== 'nda_pending'}
+          onClose={() => {
+            setShowNdaModal(false)
+            setActiveSignDocs([])
+          }}
+          onSignedAll={async () => {
+            setShowNdaModal(false)
+            setActiveSignDocs([])
+            setOnboardingStage((prev) => (prev === 'nda_pending' ? 'nda_signed' : prev))
+            await refreshOnboardingDocs(false)
+            toast.success('Agreement signed & recorded.')
           }}
         />
       )}

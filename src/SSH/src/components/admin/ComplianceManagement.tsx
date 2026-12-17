@@ -851,11 +851,15 @@ function SubmissionsTab({
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve')
   const [rejectionReason, setRejectionReason] = useState('')
   const [filter, setFilter] = useState<'all' | 'submitted' | 'approved' | 'rejected'>('all')
+  const [roleFilter, setRoleFilter] = useState<'all' | 'teacher' | 'parent' | 'student'>('all')
   const [reviewing, setReviewing] = useState(false)
   const [submissionPage, setSubmissionPage] = useState(1)
   const submissionsPerPage = 25
 
   const filteredSubmissions = submissions.filter((sub) => {
+    if (roleFilter !== 'all' && (sub.user?.role || '').toLowerCase() !== roleFilter) {
+      return false
+    }
     if (filter === 'all') return true
     return sub.status === filter
   })
@@ -955,8 +959,13 @@ function SubmissionsTab({
       animate={{ opacity: 1, y: 0 }}
       className="space-y-4"
     >
+      <div className="bg-blue-50/70 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-900">
+        Teacher compliance submissions can also be approved inline alongside NDAs &amp; account
+        onboarding inside <strong>Teachers &amp; Approvals → Approvals, NDAs &amp; Compliance</strong>.
+      </div>
       {/* Filter Tabs */}
-      <div className="flex space-x-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex space-x-2">
         {[
           { key: 'all', label: 'All' },
           { key: 'submitted', label: 'Pending' },
@@ -983,6 +992,27 @@ function SubmissionsTab({
             )}
           </button>
         ))}
+        </div>
+        <div className="flex items-center gap-1.5 text-xs">
+          <span className="text-gray-500 font-medium">Role:</span>
+          {(['all', 'teacher', 'parent', 'student'] as const).map((role) => (
+            <button
+              key={role}
+              type="button"
+              onClick={() => {
+                setRoleFilter(role)
+                setSubmissionPage(1)
+              }}
+              className={`px-2.5 py-1 rounded-md capitalize font-medium transition-colors ${
+                roleFilter === role
+                  ? 'bg-slate-800 text-white'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              {role}
+            </button>
+          ))}
+        </div>
       </div>
 
       <Card>

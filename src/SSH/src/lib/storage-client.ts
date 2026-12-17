@@ -9,6 +9,46 @@ interface UploadResult {
   type: string
 }
 
+const BLOCKED_UPLOAD_EXTENSIONS = new Set([
+  'html',
+  'htm',
+  'svg',
+  'js',
+  'mjs',
+  'cjs',
+  'jsx',
+  'ts',
+  'tsx',
+  'php',
+  'sh',
+  'bat',
+  'cmd',
+  'exe',
+  'dll',
+])
+
+const BLOCKED_UPLOAD_MIMES = new Set([
+  'text/html',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-sh',
+  'application/x-msdownload',
+])
+
+const MAX_UPLOAD_SIZE_BYTES = 50 * 1024 * 1024 // 50MB
+
+export function validateStorageUploadFile(file: File): void {
+  const ext = (file.name.split('.').pop() || '').toLowerCase()
+  const mime = (file.type || '').toLowerCase()
+  if (BLOCKED_UPLOAD_EXTENSIONS.has(ext) || BLOCKED_UPLOAD_MIMES.has(mime)) {
+    throw new Error(`Upload blocked for security reasons: "${file.name}" (${mime || `.${ext}`})`)
+  }
+  if (file.size > MAX_UPLOAD_SIZE_BYTES) {
+    throw new Error(`File "${file.name}" exceeds the 50MB maximum upload size`)
+  }
+}
+
 // Helper function to upload files directly to Supabase storage
 async function uploadToSupabaseStorage(
   files: File[],
@@ -16,6 +56,7 @@ async function uploadToSupabaseStorage(
   const results = []
 
   for (const file of files) {
+    validateStorageUploadFile(file)
     // Generate unique filename
     const timestamp = Date.now()
     const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
@@ -35,7 +76,8 @@ async function uploadToSupabaseStorage(
     console.log('Uploading to Supabase storage:', filePath)
 
     // Upload to Supabase storage bucket
-    const { data, error } = await supabaseAdmin.storage.from('media').upload(filePath, file, {
+    const { error } = await supabaseAdmin.storage.from('media').upload(filePath, file, {
+      contentType: file.type || 'application/octet-stream',
       cacheControl: '3600',
       upsert: false,
     })
@@ -149,22 +191,16 @@ export async function uploadFilesToStorage(files: File[]): Promise<UploadResult[
       // Generate filename for database
       const filename = uploadResult.filename || `${Date.now()}-${originalFile.name}`
 
-      // Get a valid user ID from profiles table
-      console.log('Finding valid user ID from profiles table...')
-      const { data: profiles, error: profileError } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .limit(1)
-
-      let uploadedBy = null
-      if (profileError) {
-        console.warn('Could not fetch profiles:', profileError)
-        // Try to create a default admin profile or use null
-      } else if (profiles && profiles.length > 0) {
-        uploadedBy = profiles[0].id
-        console.log('Using user ID:', uploadedBy)
-      } else {
-        console.log('No profiles found in database')
+      // Resolve current authenticated user ID (never pick an arbitrary profile)
+      let uploadedBy: string | null = null
+      try {
+        const { data: authData } = await supabaseAdmin.auth.getUser()
+        uploadedBy = authData?.user?.id || null
+      } catch {
+        uploadedBy = null
+      }
+      if (!uploadedBy && typeof window !== 'undefined') {
+        uploadedBy = localStorage.getItem('website-user-id')
       }
 
       // Save to database

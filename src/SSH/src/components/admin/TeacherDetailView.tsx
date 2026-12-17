@@ -15,6 +15,11 @@ import {
 import { getUserProfile, updateUserProfile } from '../../lib/api/users'
 import { getComplianceStats, getUserComplianceStatus } from '../../lib/api/compliance'
 import { getTeacherCourseAssignments } from '../../lib/api/courseAssignments'
+import {
+  getTeacherSignedDocumentsForAdmin,
+  type SignedTeacherDocumentDetail,
+} from '../../lib/api/teacherOnboarding'
+import { downloadBrandedDocumentPDF } from '../../lib/pdf/legalDocumentGenerator'
 import { uploadFilesToUploadThing, deleteFromUploadThing } from '../../lib/storage-client'
 import { deleteMediaFile } from '../../lib/api/media'
 import type { Database } from '../../types/database'
@@ -37,6 +42,8 @@ export default function TeacherDetailView() {
   const [complianceStats, setComplianceStats] = useState<ComplianceStats | null>(null)
   const [complianceItems, setComplianceItems] = useState<ComplianceChecklistItem[]>([])
   const [assignedCourses, setAssignedCourses] = useState<Course[]>([])
+  const [signedDocuments, setSignedDocuments] = useState<SignedTeacherDocumentDetail[]>([])
+  const [previewSignedDoc, setPreviewSignedDoc] = useState<SignedTeacherDocumentDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [showMediaSelector, setShowMediaSelector] = useState(false)
@@ -58,10 +65,11 @@ export default function TeacherDetailView() {
       const teacherData = await getUserProfile(teacherId)
 
       // Then fetch other data in parallel
-      const [stats, items, assignments] = await Promise.all([
+      const [stats, items, assignments, signedDocs] = await Promise.all([
         getComplianceStats(teacherId, 'teacher'),
         getUserComplianceStatus(teacherId, 'teacher'),
         getTeacherCourseAssignments(teacherId), // teacherId is profiles.id (UUID)
+        getTeacherSignedDocumentsForAdmin(teacherId).catch(() => []),
       ])
 
       // Extract courses from assignments
@@ -73,6 +81,7 @@ export default function TeacherDetailView() {
       setComplianceStats(stats)
       setComplianceItems(items)
       setAssignedCourses(courses)
+      setSignedDocuments(signedDocs)
     } catch (error) {
       console.error('Error loading teacher details:', error)
       toast.error('Failed to load teacher details')
@@ -572,6 +581,188 @@ export default function TeacherDetailView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Signed Documents & Signature Verification */}
+      <div id="signed-documents">
+        <Card>
+        <CardHeader>
+          <h2 className="text-xl font-semibold flex items-center gap-2">
+            <DocumentCheckIcon className="h-6 w-6 text-emerald-600" />
+            Signed Documents &amp; Signature Verification ({signedDocuments.length})
+          </h2>
+        </CardHeader>
+        <CardContent>
+          {signedDocuments.length === 0 ? (
+            <p className="text-gray-500 text-center py-6 text-sm">
+              No signed documents recorded for this teacher yet.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {signedDocuments.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="p-4 border border-gray-200 rounded-xl bg-gray-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="font-semibold text-gray-900 text-sm">{doc.title}</h4>
+                      <Badge className="bg-emerald-100 text-emerald-800 text-xs">Signed</Badge>
+                      {doc.reference_number && (
+                        <span className="text-xs font-mono text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">
+                          {doc.reference_number}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-600">
+                      Signed by <strong>{doc.legal_name}</strong> on{' '}
+                      {new Date(doc.signed_at).toLocaleString()}
+                      {doc.org_signatory_name
+                        ? ` • Org Signatory: ${doc.org_signatory_name} (${doc.org_signatory_role || 'President'})`
+                        : ''}
+                    </p>
+                    {doc.party_signature_url && (
+                      <div className="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 mt-1">
+                        <span className="text-[11px] font-medium text-gray-500">
+                          Teacher Signature:
+                        </span>
+                        <img
+                          src={doc.party_signature_url}
+                          alt={`${doc.legal_name} signature`}
+                          className="h-8 max-w-[140px] object-contain"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewSignedDoc(doc)}
+                      className="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-800 hover:bg-gray-50 cursor-pointer"
+                    >
+                      Verify / Preview Document
+                    </button>
+                    {doc.pdf_url ? (
+                      <a
+                        href={doc.pdf_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700"
+                      >
+                        Open Signed PDF
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadBrandedDocumentPDF({
+                            referenceNumber: doc.reference_number || 'SIGNED-DOC',
+                            title: doc.title,
+                            documentTypeLabel: doc.title,
+                            jurisdiction: 'Ireland',
+                            effectiveDate: doc.signed_at.slice(0, 10),
+                            partyName: doc.legal_name,
+                            partyRole: 'teacher',
+                            bodyText: doc.content || doc.title,
+                            signedByName: doc.legal_name,
+                            signedAt: doc.signed_at,
+                            partySignatureUrl: doc.party_signature_url || undefined,
+                            orgSignatoryName: doc.org_signatory_name || undefined,
+                            orgSignatoryTitle: doc.org_signatory_role || 'President',
+                            orgSignatureUrl: doc.org_signature_url || undefined,
+                            orgSignedAt: doc.org_signed_at || undefined,
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 cursor-pointer"
+                      >
+                        Download Verified PDF
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+      </div>
+
+      {previewSignedDoc && (
+        <div className="fixed inset-0 z-[160] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="bg-gradient-to-r from-emerald-700 to-teal-700 px-6 py-4 text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-base">{previewSignedDoc.title}</h3>
+                <p className="text-xs text-emerald-100">
+                  Signed by {previewSignedDoc.legal_name} on{' '}
+                  {new Date(previewSignedDoc.signed_at).toLocaleString()}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewSignedDoc(null)}
+                className="text-xs bg-white/15 px-3 py-1 rounded-lg hover:bg-white/25 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-4">
+              {previewSignedDoc.content && (
+                <div className="whitespace-pre-wrap text-xs text-gray-800 leading-relaxed border rounded-lg p-4 bg-gray-50 max-h-72 overflow-y-auto">
+                  {previewSignedDoc.content}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-gray-200">
+                <div className="border rounded-lg p-3 bg-white space-y-1.5">
+                  <div className="text-xs font-semibold text-gray-700">Teacher Signature</div>
+                  {previewSignedDoc.party_signature_url ? (
+                    <img
+                      src={previewSignedDoc.party_signature_url}
+                      alt="Teacher Signature"
+                      className="h-14 object-contain border border-gray-100 rounded p-1 bg-white"
+                    />
+                  ) : (
+                    <div className="text-xs italic text-gray-500">
+                      Executed via typed electronic signature
+                    </div>
+                  )}
+                  <div className="text-xs font-medium text-gray-900">
+                    {previewSignedDoc.legal_name}
+                  </div>
+                  <div className="text-[11px] text-gray-500">
+                    Signed: {new Date(previewSignedDoc.signed_at).toLocaleString()}
+                  </div>
+                </div>
+                <div className="border rounded-lg p-3 bg-white space-y-1.5">
+                  <div className="text-xs font-semibold text-gray-700">
+                    Organization Signatory ({previewSignedDoc.org_signatory_role || 'President'})
+                  </div>
+                  {previewSignedDoc.org_signature_url ? (
+                    <img
+                      src={previewSignedDoc.org_signature_url}
+                      alt="Organization Signature"
+                      className="h-14 object-contain border border-gray-100 rounded p-1 bg-white"
+                    />
+                  ) : (
+                    <div className="text-xs italic text-gray-500">
+                      No countersignature image uploaded yet
+                    </div>
+                  )}
+                  <div className="text-xs font-medium text-gray-900">
+                    {previewSignedDoc.org_signatory_name ||
+                      previewSignedDoc.org_signatory_role ||
+                      'President'}
+                  </div>
+                  {previewSignedDoc.org_signed_at && (
+                    <div className="text-[11px] text-gray-500">
+                      Signed: {new Date(previewSignedDoc.org_signed_at).toLocaleString()}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Media Selector Modal */}
       {showMediaSelector && (

@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { useWebsiteAuth } from '../../contexts/WebsiteAuthContext'
-import { useRoleBasedUI } from '../../contexts/PermissionContext'
+import { useRoleBasedUI, usePermissions } from '../../contexts/PermissionContext'
+import CourseMaterialManagement from '../../components/materials/CourseMaterialManagement'
+import PublicPoliciesPage from '../PublicPoliciesPage'
 import { Badge } from '../../components/ui/Badge'
 
 import { Button } from '../../components/ui/Button'
@@ -66,6 +68,7 @@ import ConsentStatusBadge from '../../components/consent/ConsentStatusBadge'
 import { getStudentConsent, StudentConsent } from '../../lib/api/consent'
 import { HelpButton, studentDashboardHelpTopics } from '../../components/help'
 import DataDeletionRequest from '../../components/gdpr/DataDeletionRequest'
+import StudentQuizzesAndBadges from '../../components/quiz/StudentQuizzesAndBadges'
 interface StudentStats {
   totalEnrollments: number
   completedCourses: number
@@ -82,6 +85,7 @@ interface StudentStats {
 export default function StudentDashboard() {
   const { user, canAccess } = useWebsiteAuth()
   const { isStudent, shouldShowAnalytics, getUserRole } = useRoleBasedUI()
+  const { isFeatureEnabled } = usePermissions()
   const [activeTab, setActiveTab] = useState<
     | 'home'
     | 'courses'
@@ -89,6 +93,9 @@ export default function StudentDashboard() {
     | 'certificates'
     | 'batches'
     | 'attendance'
+    | 'quizzes'
+    | 'materials'
+    | 'policies'
     | 'profile'
     | 'analytics'
     | 'settings'
@@ -542,6 +549,30 @@ export default function StudentDashboard() {
       available: canAccess('batches', 'read'),
     },
     {
+      id: 'materials',
+      name: 'Materials',
+      icon: BookOpenIcon,
+      description: 'Secure DRM course materials',
+      gradient: 'from-indigo-500 to-blue-600',
+      available: isFeatureEnabled('course_materials_drm'),
+    },
+    {
+      id: 'quizzes',
+      name: 'Quizzes',
+      icon: TrophyIcon,
+      description: 'Answer quizzes & view markings',
+      gradient: 'from-orange-500 to-amber-500',
+      available: isFeatureEnabled('quiz_management'),
+    },
+    {
+      id: 'policies',
+      name: 'Policies',
+      icon: DocumentTextIcon,
+      description: 'Safeguarding & Student Policies',
+      gradient: 'from-emerald-500 to-teal-600',
+      available: isFeatureEnabled('public_policies_directory'),
+    },
+    {
       id: 'profile',
       name: 'Profile',
       icon: UserIcon,
@@ -855,6 +886,9 @@ export default function StudentDashboard() {
                             | 'certificates'
                             | 'batches'
                             | 'attendance'
+                            | 'quizzes'
+                            | 'materials'
+                            | 'policies'
                             | 'profile'
                             | 'analytics'
                             | 'settings',
@@ -2218,6 +2252,52 @@ export default function StudentDashboard() {
               transition={{ duration: 0.4 }}
             >
               <StudentAttendanceView studentId={user?.id} />
+            </motion.div>
+          )}
+          {/* Student Quizzes & Badges Tab */}
+          {activeTab === 'quizzes' && isFeatureEnabled('quiz_management') && user?.id && (
+            <motion.div
+              key="quizzes"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <StudentQuizzesAndBadges
+                studentIds={[user.id]}
+                enrolledCourseIds={enrollments
+                  .filter((e) => e.status === 'approved' || e.status === 'completed')
+                  .map((e) => e.course_id)}
+              />
+            </motion.div>
+          )}
+          {/* Secure Course Materials Tab */}
+          {activeTab === 'materials' && isFeatureEnabled('course_materials_drm') && (
+            <motion.div
+              key="materials"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <CourseMaterialManagement
+                mode="student"
+                allowedCourseIds={enrollments
+                  .filter((e) => e.status === 'approved' || e.status === 'completed')
+                  .map((e) => e.course_id)}
+              />
+            </motion.div>
+          )}
+          {/* Policies Tab */}
+          {activeTab === 'policies' && isFeatureEnabled('public_policies_directory') && (
+            <motion.div
+              key="policies"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <PublicPoliciesPage portalMode={true} />
             </motion.div>
           )}
         </div>

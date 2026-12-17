@@ -3,6 +3,8 @@
  * Sends emails via Next.js API endpoint which uses Microsoft Graph
  */
 
+import { supabase } from './supabase'
+
 interface SendEmailOptions {
   to: string
   subject: string
@@ -19,17 +21,21 @@ export async function sendEmailViaAPI(options: SendEmailOptions): Promise<boolea
       ? import.meta.env.VITE_APP_URL || 'http://localhost:3000'
       : window.location.origin
 
-    console.log('📧 Sending email via API:', {
-      apiUrl,
-      to: options.to,
-      subject: options.subject,
-    })
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+    try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (sessionData?.session?.access_token) {
+        headers.Authorization = `Bearer ${sessionData.session.access_token}`
+      }
+    } catch {
+      // Proceed without bearer header if session lookup is unavailable
+    }
 
     const response = await fetch(`${apiUrl}/api/admin/send-email`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({
         to: options.to,
         subject: options.subject,

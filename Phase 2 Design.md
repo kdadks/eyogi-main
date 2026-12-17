@@ -252,37 +252,128 @@ export function generateGuruStructuredData(guru: GuruProfile) {
 
 ---
 
-## 6. Enterprise Document Library Architecture
+## 6. Enterprise Document Library, Irish-Law Authoring & Policy/SOP Architecture
 
-### 6.1 Database Schema (Supabase)
+### 6.1 Unified Storage Expansion (`/ssh-app/admin/media` Integration)
+- **Existing Document Storage**: `MediaManagement.tsx` (`/ssh-app/admin/media`), `media.ts`, and `storage-client.ts` already separate `file_category = 'document'` under the `documents/` prefix in Supabase `'media'` storage (`media_files` table).
+- **Module 5 Expansion**:
+  - Public/reference assets uploaded via `/ssh-app/admin/media` (`media/documents/`) link seamlessly into `document_library` via `media_file_id`.
+  - Sensitive legal agreements, generated Irish-law contracts, signed NDAs, and internal SOP PDFs use a private Supabase bucket tier (`documents-secure` / `onboarding-secure-docs`) served strictly via short-lived signed URLs.
+
+### 6.2 Shared PDF Header & Footer Branding (Reference: `/ssh-app/admin/donations/templates`)
+- Reuses and extends the `receipt_templates` (`ReceiptTemplateData`) branding pattern from `ReceiptTemplateEditorModal.tsx` and `receiptGenerator.ts`:
+  - Supports `layout` (`classic`, `modern`, `minimal`), `organization_name`, `organization_address`, `charity_number` (RCN), `header_title`, `header_subtitle`, `footer_text`, `logo_url`, `secondary_logo_url`, `signature_url`, `signature_name`, `signature_title`, `primary_color`, and `accent_color`.
+  - Multi-page `jsPDF` document generator renders the predefined header on every page, sequential reference numbers (`EYGI/DOC/YYYY/MM/XXXX`), page numbers (`Page X of Y`), and the predefined legal footer.
+
+### 6.3 Database Schema (Supabase)
 
 ```sql
-CREATE TABLE public.document_library (
+-- 1. Irish-Law Legal Document Templates (NDA, Teacher Contract, Volunteer Agreement, GDPR DPA)
+CREATE TABLE public.document_templates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   title TEXT NOT NULL,
-  description TEXT,
-  file_format TEXT NOT NULL, -- 'pdf', 'docx', 'ppt', 'pptx', 'png', 'jpg'
-  storage_path TEXT NOT NULL, -- Supabase Storage reference in 'documents' bucket
+  document_type TEXT NOT NULL, -- 'nda', 'teacher_contract', 'volunteer_agreement', 'contractor_contract', 'gdpr_dpa', 'appointment_letter'
+  jurisdiction TEXT NOT NULL DEFAULT 'Ireland',
+  governing_law_clause TEXT NOT NULL,
+  body_template TEXT NOT NULL, -- HTML/Markdown with {{merge_fields}}
+  merge_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
+  branding_template_id UUID REFERENCES public.receipt_templates(id) ON DELETE SET NULL,
   version TEXT NOT NULL DEFAULT '1.0',
-  category TEXT NOT NULL, -- 'Legal/NDA', 'Safeguarding', 'Curriculum', 'Operations'
-  tags TEXT[] DEFAULT '{}',
-  is_default_mandatory BOOLEAN NOT NULL DEFAULT false,
-  target_role TEXT, -- 'teacher', 'volunteer', 'member', 'student'
+  is_active BOOLEAN NOT NULL DEFAULT true,
   created_by UUID REFERENCES auth.users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Dynamic Association of Documents to Entities
+-- 2. Enterprise Document Library (Interconnected with media_files / /ssh-app/admin/media)
+CREATE TABLE public.document_library (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  description TEXT,
+  file_format TEXT NOT NULL, -- 'pdf', 'docx', 'ppt', 'pptx', 'png', 'jpg'
+  storage_bucket TEXT NOT NULL DEFAULT 'media', -- 'media' or 'documents-secure'
+  storage_path TEXT NOT NULL, -- Supabase Storage reference
+  media_file_id UUID REFERENCES public.media_files(id) ON DELETE SET NULL,
+  version TEXT NOT NULL DEFAULT '1.0',
+  category TEXT NOT NULL, -- 'Legal/NDA', 'Contracts', 'Policies', 'SOPs', 'Safeguarding', 'Curriculum', 'Operations'
+  tags TEXT[] DEFAULT '{}',
+  is_default_mandatory BOOLEAN NOT NULL DEFAULT false,
+  target_role TEXT, -- 'teacher', 'volunteer', 'member', 'student', 'parent', 'all'
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 3. Admin-Generated Documents (Previewed, Finalized, Emailed or Dispatched to Module 3)
+CREATE TABLE public.generated_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference_number TEXT NOT NULL UNIQUE, -- 'EYGI/DOC/YYYY/MM/XXXX'
+  template_id UUID REFERENCES public.document_templates(id) ON DELETE SET NULL,
+  branding_template_id UUID REFERENCES public.receipt_templates(id) ON DELETE SET NULL,
+  document_library_id UUID REFERENCES public.document_library(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  document_type TEXT NOT NULL,
+  party_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  party_name TEXT NOT NULL,
+  party_email TEXT NOT NULL,
+  resolved_content TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Draft', -- 'Draft', 'Finalized', 'Sent', 'Signed', 'Voided'
+  delivery_channel TEXT NOT NULL DEFAULT 'email', -- 'email', 'module3_teacher_workflow', 'both'
+  pdf_storage_path TEXT,
+  email_sent BOOLEAN NOT NULL DEFAULT false,
+  email_sent_at TIMESTAMPTZ,
+  finalized_at TIMESTAMPTZ,
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 4. Dynamic Association of Documents to Entities & Module 3 Triggers
 CREATE TABLE public.document_assignments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   document_id UUID NOT NULL REFERENCES public.document_library(id) ON DELETE CASCADE,
-  entity_type TEXT NOT NULL, -- 'user', 'course', 'role'
+  generated_document_id UUID REFERENCES public.generated_documents(id) ON DELETE SET NULL,
+  entity_type TEXT NOT NULL, -- 'user', 'teacher', 'course', 'role'
   entity_id TEXT NOT NULL,
-  workflow_trigger TEXT NOT NULL, -- 'on_signup', 'on_batch_assign', 'annual_compliance'
+  workflow_trigger TEXT NOT NULL, -- 'on_signup', 'module3_onboarding', 'on_batch_assign', 'annual_compliance'
   requires_signature BOOLEAN NOT NULL DEFAULT false,
-  status TEXT NOT NULL DEFAULT 'pending',
+  status TEXT NOT NULL DEFAULT 'pending', -- 'pending', 'signed', 'approved', 'rejected'
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 5. HR Policies & Standard Operating Procedures (SOPs) + Predefined Irish-Law Templates
+CREATE TABLE public.policies_sops (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  document_type TEXT NOT NULL DEFAULT 'policy', -- 'policy', 'sop'
+  title TEXT NOT NULL,
+  slug TEXT UNIQUE,
+  category TEXT NOT NULL, -- 'Child Safeguarding & Vetting', 'Charity Governance', 'GDPR & Data Protection', 'HR & Teaching Staff', 'Finance & Fundraising', 'Health & Safety', 'Academic Operations'
+  statutory_reference TEXT, -- e.g. 'Children First Act 2015', 'Charities Act 2009', 'Data Protection Act 2018', 'Protected Disclosures (Amendment) Act 2022'
+  is_system_template BOOLEAN NOT NULL DEFAULT false, -- Predefined Irish-law charity/children/compliance templates
+  version TEXT NOT NULL DEFAULT '1.0',
+  status TEXT NOT NULL DEFAULT 'Draft', -- 'Draft', 'Under Review', 'Active', 'Archived'
+  content TEXT NOT NULL,
+  change_summary TEXT,
+  target_roles TEXT[] NOT NULL DEFAULT '{}',
+  requires_acknowledgment BOOLEAN NOT NULL DEFAULT false,
+  effective_date DATE,
+  next_review_date DATE,
+  branding_template_id UUID REFERENCES public.receipt_templates(id) ON DELETE SET NULL,
+  document_library_id UUID REFERENCES public.document_library(id) ON DELETE SET NULL,
+  is_public BOOLEAN NOT NULL DEFAULT false,
+  created_by UUID REFERENCES auth.users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE public.policy_acknowledgments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  policy_id UUID NOT NULL REFERENCES public.policies_sops(id) ON DELETE CASCADE,
+  policy_version TEXT NOT NULL,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  ip_address TEXT,
+  acknowledged_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(policy_id, policy_version, user_id)
 );
 ```
 
@@ -538,11 +629,12 @@ In `src/SSH/src/components/materials/SecureMaterialViewer.tsx`:
 
 With PayloadCMS and Neon decommissioned, the **Custom CMS** inside the SSH Admin Portal (`src/SSH/src/components/admin/ContentManagement.tsx` at `/ssh-app/admin/content`) is the single control plane for all website, institutional pages, and menu options via Supabase.
 
-### 11.1 Mandatory CMS & Dedicated Routing Rules
-1. **All New Pages & Menu Options Controlled via `/ssh-app/admin/content`**: Every new page (e.g., `/gurus`, `/teachers`, `/schedule`, `/policies`) and every new header/footer menu option must be registered in `ContentManagement.tsx` (`PageCMSEditor`, `HeaderMenuManagement`, `FooterMenuManagement`) and persisted in Supabase (`page_settings`, `pages`, `dynamic_menus`)—never hardcoded.
-2. **Dedicated Route per Page, Tab & Modal**: Every page, CMS editor tab, and modal/detail view must expose its own deterministic URL route in `src/SSH/src/App.tsx` for direct access, bookmarking, and troubleshooting:
-   - Public pages & URL-synced modals: `/gurus`, `/gurus/:slug`, `/teachers`, `/schedule`, `/schedule/:scheduleId`, `/courses/:id`, `/quizzes/:quizId`, `/materials/:materialId`, `/onboarding/nda`
-   - Admin CMS & module routes: `/admin/content`, `/admin/content/:tab` (`pages`, `home-cms`, `about-cms`, `header-menu`, `footer-menu`, `social-media`, `gurus`, `schedule`), `/admin/gurus`, `/admin/documents`, `/admin/donations`, `/admin/teacher-approvals`, `/admin/permissions`
+### 11.1 Mandatory CMS, Dedicated Sidebar Menus & Dedicated Routing Rules
+1. **All New Pages & Menu Options Controlled via `/ssh-app/admin/content`**: Every new public/portal page (e.g., `/gurus`, `/teachers`, `/schedule`, `/policies`) and every header/footer/portal menu option must be registered in `ContentManagement.tsx` (`PageCMSEditor`, `HeaderMenuManagement`, `FooterMenuManagement`, `PortalMenuManagement`) and persisted in Supabase (`page_settings`, `pages`, `dynamic_menus`)—never hardcoded.
+2. **Dedicated Sidebar Menu Options & Module 11/12 Bindings**: `AdminSidebar.tsx` and `TeacherAdminDashboard.tsx` (Module 11) expose separate dedicated sidebar entries for **Document Library & Authoring** (`/admin/documents` / `/dashboard/teacher_admin/documents`) and **Policies & SOPs** (`/admin/policies` / `/dashboard/teacher_admin/policies`), alongside **Media** (`/admin/media`), each gated by Module 12 (`/ssh-app/admin/permissions`: `enterprise_document_library`, `legal_document_authoring`, `policy_sop_management`, `public_policies_directory`).
+3. **Dedicated Route per Page, Tab & Modal**: Every page, CMS editor tab, and modal/detail view must expose its own deterministic URL route in `src/SSH/src/App.tsx` for direct access, bookmarking, and troubleshooting:
+   - Public pages & URL-synced modals: `/gurus`, `/gurus/:slug`, `/teachers`, `/schedule`, `/schedule/:scheduleId`, `/policies`, `/policies/:slug`, `/courses/:id`, `/quizzes/:quizId`, `/materials/:materialId`, `/onboarding/nda`
+   - Admin CMS & module routes: `/admin/content`, `/admin/content/:tab` (`pages`, `home-cms`, `about-cms`, `header-menu`, `footer-menu`, `portal-menus`, `social-media`, `gurus`, `schedule`), `/admin/gurus`, `/admin/media`, `/admin/documents`, `/admin/documents/templates`, `/admin/documents/create`, `/admin/documents/:id/preview`, `/admin/policies`, `/admin/policies/templates`, `/admin/policies/:policyId/preview`, `/admin/donations`, `/admin/donations/templates`, `/admin/teacher-approvals`, `/admin/permissions`
 
 | CMS Section in SSH Admin | Managed Supabase Table | Purpose on eYogi Main Website |
 | :--- | :--- | :--- |
@@ -610,7 +702,7 @@ The implementation is mapped to [Phase 2 Implementation Plan.md](file:///Users/p
 | :--- | :--- | :--- | :--- |
 | **Sub-Phase 1** | WhatsApp button, SumUp donations, Custom CMS bridge | Supabase: `donation_records`, `page_settings` | `WhatsAppStickyButton.tsx`, `/api/donations/*`, `donationReceiptGenerator.ts` |
 | **Sub-Phase 2** | Multi-Role identity engine, Teacher onboarding & NDA lock, Super Admin feature toggles (`public` + all roles) | Supabase: `user_roles`, `document_signatures`, `teachers` triggers, `permissions`, `role_permissions` | `MultiRoleContext.tsx`, `PermissionContext.tsx`, `AdminPermissionManagement.tsx`, `FeatureGate.tsx`, `EmbeddedNDAModal.tsx` |
-| **Sub-Phase 3** | Public Guru directory (`ssh-app` only, not `eyogi-main`), SEO profiles, Document Library | Supabase: `gurus`, `document_library`, `document_assignments` | `GurusPage.tsx`, `GuruDetailModal.tsx`, `EnterpriseDocumentLibrary.tsx` |
+| **Sub-Phase 3** | Public Guru directory (`ssh-app` only, not `eyogi-main`), SEO profiles, Interconnected Document Library (`/ssh-app/admin/media` storage expansion), Irish-law document authoring + preview + header/footer PDF, Policy & SOP Management | Supabase: `gurus`, `document_library`, `document_templates`, `generated_documents`, `document_assignments`, `policies_sops`, `policy_acknowledgments`, `media_files` | `GurusPage.tsx`, `GuruDetailModal.tsx`, `EnterpriseDocumentLibrary.tsx`, `LegalDocumentBuilder.tsx`, `PolicyManagement.tsx`, `MediaManagement.tsx` |
 | **Sub-Phase 4** | Master schedule calendar, public `/schedule` live dashboard (seat count + enroll link), teacher availability, conflict engine | Supabase: `course_schedules`, `teacher_availability`, `public_course_schedule_view` | `PublicSchedulePage.tsx`, `MasterCalendarView.tsx`, `TeacherAvailabilityCalendar.tsx`, `scheduleConflictDetector.ts` |
 | **Sub-Phase 5** | Quiz authoring, active batch lock, student runner, badges (>80%) | Supabase: `quizzes`, `quiz_questions`, `quiz_attempts`, `student_badges` | `QuizCreatorModal.tsx`, `QuizRunnerView.tsx`, `QuizGradingModal.tsx`, `StudentBadgesDisplay.tsx` |
 | **Sub-Phase 6** | Course materials DRM, bidirectional feedback, Teacher Admin | Supabase: `course_materials`, `student_course_feedback`, `parent_course_feedback` | `SecureMaterialViewer.tsx`, `TeacherAdminDashboard.tsx`, `InvoiceManagement.tsx` |

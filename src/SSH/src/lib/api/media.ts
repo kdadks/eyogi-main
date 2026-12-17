@@ -2,6 +2,7 @@
 import { supabaseAdmin } from '../supabase'
 import { deleteFromUploadThing, uploadWatermarkedFilesToUploadThing } from '../storage-client'
 import { deleteFromSupabaseStorage, bulkDeleteFromSupabaseStorage } from '../supabase-storage'
+import { sanitizePostgrestSearch } from '../../utils/sanitize'
 
 export interface MediaFile {
   id: string
@@ -65,9 +66,12 @@ export async function getMediaFiles(filters: MediaFilters = {}): Promise<MediaRe
 
     // Apply search filter
     if (filters.search) {
-      query = query.or(
-        `filename.ilike.%${filters.search}%,original_name.ilike.%${filters.search}%,title.ilike.%${filters.search}%`,
-      )
+      const safeSearch = sanitizePostgrestSearch(filters.search)
+      if (safeSearch) {
+        query = query.or(
+          `filename.ilike.%${safeSearch}%,original_name.ilike.%${safeSearch}%,title.ilike.%${safeSearch}%`,
+        )
+      }
     }
 
     // Apply user filter

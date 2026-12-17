@@ -84,6 +84,27 @@ export const TeacherAvailabilityManager: React.FC = () => {
     }
   }, [preselectedTeacherId])
 
+  const teacherById = useMemo(() => {
+    const map = new Map<string, User>()
+    teachers.forEach((t) => map.set(t.id, t))
+    return map
+  }, [teachers])
+
+  const getSlotTeacherDisplay = useCallback(
+    (slot: TeacherAvailabilitySlot) => {
+      const fromList = teacherById.get(slot.teacher_id)
+      const name =
+        slot.teacher?.full_name ||
+        fromList?.full_name ||
+        slot.teacher?.email ||
+        fromList?.email ||
+        'Assigned Teacher'
+      const teacherIdCode = slot.teacher?.teacher_code || fromList?.teacher_code || ''
+      return { name, teacherIdCode }
+    },
+    [teacherById],
+  )
+
   const filteredSlots = useMemo(() => {
     return slots.filter((s) => {
       if (teacherFilter !== 'all' && s.teacher_id !== teacherFilter) return false
@@ -216,6 +237,7 @@ export const TeacherAvailabilityManager: React.FC = () => {
                   {teachers.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.full_name || t.email}
+                      {t.teacher_code ? ` (${t.teacher_code})` : ''}
                     </option>
                   ))}
                 </select>
@@ -348,7 +370,9 @@ export const TeacherAvailabilityManager: React.FC = () => {
             </p>
           ) : (
             <div className="space-y-2">
-              {filteredSlots.map((slot) => (
+              {filteredSlots.map((slot) => {
+                const { name, teacherIdCode } = getSlotTeacherDisplay(slot)
+                return (
                 <div
                   key={slot.id}
                   className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-lg border border-gray-200 bg-white"
@@ -360,8 +384,13 @@ export const TeacherAvailabilityManager: React.FC = () => {
                       <ExclamationTriangleIcon className="h-5 w-5 text-red-500 shrink-0" />
                     )}
                     <div>
-                      <div className="text-sm font-semibold text-gray-900">
-                        {slot.teacher?.full_name || slot.teacher?.email || slot.teacher_id}
+                      <div className="text-sm font-semibold text-gray-900 flex flex-wrap items-center gap-2">
+                        <span>{name}</span>
+                        {teacherIdCode && (
+                          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                            Teacher ID: {teacherIdCode}
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-gray-600">
                         {slot.is_recurring && slot.day_of_week !== null && slot.day_of_week !== undefined
@@ -406,7 +435,8 @@ export const TeacherAvailabilityManager: React.FC = () => {
                     )}
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </CardContent>
@@ -423,7 +453,13 @@ export const TeacherAvailabilityManager: React.FC = () => {
               </button>
             </div>
             <div className="text-sm text-gray-600">
-              Teacher: <strong>{editingSlot.teacher?.full_name || editingSlot.teacher?.email}</strong>
+              Teacher:{' '}
+              <strong>
+                {(() => {
+                  const { name, teacherIdCode } = getSlotTeacherDisplay(editingSlot)
+                  return `${name}${teacherIdCode ? ` (${teacherIdCode})` : ''}`
+                })()}
+              </strong>
             </div>
             {editingSlot.is_recurring ? (
               <div>

@@ -301,6 +301,8 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
         full_name: userData.full_name,
         role: userData.role,
         status: 'pending_verification',
+        onboarding_stage: userData.role === 'teacher' ? 'nda_pending' : 'approved',
+        is_approved: userData.role !== 'teacher',
         phone: userData.phone || null,
         date_of_birth: userData.date_of_birth || null,
         age: userData.age || null,

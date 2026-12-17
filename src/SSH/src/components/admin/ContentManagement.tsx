@@ -134,6 +134,12 @@ export default function ContentManagement() {
       description: 'Public Guru directory (/gurus, /teachers) with SEO modal overlays',
       featureKey: 'public_guru_directory',
     },
+    {
+      title: 'Public Policies & Governance',
+      path: '/policies',
+      description: 'Published Child Safeguarding, GDPR, and Charity Governance policies',
+      featureKey: 'public_policies_directory',
+    },
   ]
 
   const filteredBuiltInPages = builtInPublicPages.filter((p) => {

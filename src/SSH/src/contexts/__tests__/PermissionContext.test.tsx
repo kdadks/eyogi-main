@@ -4,6 +4,7 @@ import { createRoot, Root } from 'react-dom/client'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { PermissionProvider, usePermissions } from '../PermissionContext'
+import { FeatureGate } from '../../components/common/FeatureGate'
 import { GlossyHeader } from '../../components/layout/GlossyHeader'
 
 // Configurable mock state
@@ -330,6 +331,58 @@ describe('PermissionContext & GlossyHeader Functional Tests', () => {
       expect(getTestText('gurus-public-menu')).toBe('false')
       expect(container.textContent).toContain('Live Schedule')
       expect(container.textContent).not.toContain('Gurus')
+    } finally {
+      globalThis.fetch = origFetch
+    }
+  })
+
+  it('TC-SSH-PERM-08: FeatureGate shows loading state instead of flashing Feature Currently Unavailable before activeRole flags load', async () => {
+    mockState.authUser = { id: 'ta-1' }
+    mockState.authProfile = { id: 'ta-1', role: 'teacher_admin' }
+    mockState.activeRole = 'teacher_admin'
+
+    let resolveFetch!: (val: Response) => void
+    const pendingFetch = new Promise<Response>((resolve) => {
+      resolveFetch = resolve
+    })
+    const origFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(() => pendingFetch) as unknown as typeof fetch
+
+    try {
+      await act(async () => {
+        root.render(
+          <MemoryRouter>
+            <PermissionProvider>
+              <FeatureGate featureKey="teacher_admin_suite">
+                <div data-testid="teacher-admin-portal">Portal Ready</div>
+              </FeatureGate>
+            </PermissionProvider>
+          </MemoryRouter>,
+        )
+      })
+
+      expect(container.textContent).toContain('Loading permissions...')
+      expect(container.textContent).not.toContain('Feature Currently Unavailable')
+
+      await act(async () => {
+        resolveFetch({
+          ok: true,
+          json: async () => ({
+            permissions: [
+              { id: 'p-ta', feature_key: 'teacher_admin_suite', resource: 'teacher_admin', action: 'access' },
+            ],
+            activeRolePermissions: [
+              { permission_id: 'p-ta', is_enabled: true, menu_visible: true, visible_from: null },
+            ],
+            publicRolePermissions: [],
+          }),
+        } as unknown as Response)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      expect(container.textContent).toContain('Portal Ready')
+      expect(container.textContent).not.toContain('Feature Currently Unavailable')
     } finally {
       globalThis.fetch = origFetch
     }

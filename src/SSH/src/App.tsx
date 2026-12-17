@@ -84,6 +84,15 @@ const FinancialDashboard = lazy(() => import('./components/admin/FinancialDashbo
 const EnterpriseCourseDashboard = lazy(
   () => import('./components/admin/EnterpriseCourseDashboard'),
 )
+const EnterpriseDocumentLibrary = lazy(
+  () => import('./components/admin/EnterpriseDocumentLibrary'),
+)
+const PolicyManagement = lazy(() => import('./components/admin/PolicyManagement'))
+const PublicPoliciesPage = lazy(() => import('./pages/PublicPoliciesPage'))
+const CourseMaterialManagement = lazy(
+  () => import('./components/materials/CourseMaterialManagement'),
+)
+const SecureMaterialViewer = lazy(() => import('./components/materials/SecureMaterialViewer'))
 // Loading component
 const LoadingFallback = () => (
   <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-white to-red-50">
@@ -178,6 +187,34 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/policies"
+              element={
+                <FeatureGate featureKey="public_policies_directory">
+                  <PublicPoliciesPage />
+                </FeatureGate>
+              }
+            />
+            <Route
+              path="/policies/:slug"
+              element={
+                <FeatureGate featureKey="public_policies_directory">
+                  <PublicPoliciesPage />
+                </FeatureGate>
+              }
+            />
+            <Route
+              path="/materials/:materialId"
+              element={
+                <ProtectedRoute>
+                  <FeatureGate featureKey="course_materials_drm">
+                    <div className="max-w-5xl mx-auto px-4 py-8">
+                      <SecureMaterialViewer />
+                    </div>
+                  </FeatureGate>
+                </ProtectedRoute>
+              }
+            />
             <Route path="/gurukuls" element={<GurukulPage />} />
             <Route path="/quiz-answer" element={<QuizAnswerPage />} />
             {/* Legal Pages Route */}
@@ -229,14 +266,6 @@ function App() {
             />
             <Route
               path="/dashboard/teacher/schedule"
-              element={
-                <ProtectedRoute requiredRoles={['teacher', 'admin', 'super_admin']}>
-                  <TeacherSchedulePortalPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/dashboard/teacher/availability"
               element={
                 <ProtectedRoute requiredRoles={['teacher', 'admin', 'super_admin']}>
                   <TeacherSchedulePortalPage />
@@ -373,8 +402,94 @@ function App() {
               <Route path="teachers" element={<TeacherManagement />} />
               <Route path="teachers/:teacherId" element={<TeacherDetailView />} />
               <Route path="compliance" element={<ComplianceManagement />} />
-              <Route path="invoice" element={<InvoiceManagement />} />
-              <Route path="payment" element={<PaymentManagement />} />
+              <Route
+                path="documents"
+                element={
+                  <FeatureGate featureKey="enterprise_document_library">
+                    <EnterpriseDocumentLibrary />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="documents/templates"
+                element={
+                  <FeatureGate featureKey="legal_document_authoring">
+                    <EnterpriseDocumentLibrary />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="documents/create"
+                element={
+                  <FeatureGate featureKey="legal_document_authoring">
+                    <EnterpriseDocumentLibrary />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="documents/:id/preview"
+                element={
+                  <FeatureGate featureKey="legal_document_authoring">
+                    <EnterpriseDocumentLibrary />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="policies"
+                element={
+                  <FeatureGate featureKey="policy_sop_management">
+                    <PolicyManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="policies/templates"
+                element={
+                  <FeatureGate featureKey="policy_sop_management">
+                    <PolicyManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="policies/:policyId/preview"
+                element={
+                  <FeatureGate featureKey="policy_sop_management">
+                    <PolicyManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="teacher-approvals"
+                element={
+                  <FeatureGate featureKey="teacher_onboarding_nda">
+                    <TeacherManagement initialTab="approvals" />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="materials"
+                element={
+                  <FeatureGate featureKey="course_materials_drm">
+                    <CourseMaterialManagement mode="admin" />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="invoice"
+                element={
+                  <FeatureGate featureKey="invoice_management">
+                    <InvoiceManagement />
+                  </FeatureGate>
+                }
+              />
+              <Route
+                path="payment"
+                element={
+                  <FeatureGate featureKey="payment_management">
+                    <PaymentManagement />
+                  </FeatureGate>
+                }
+              />
               <Route path="gdpr" element={<GDPRDeletionManagement />} />
               <Route path="audit-trail" element={<AuditTrailManagement />} />
               <Route path="reports" element={<ReportsManagement />} />

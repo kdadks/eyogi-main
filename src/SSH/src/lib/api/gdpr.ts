@@ -245,6 +245,9 @@ export async function getDeletionImpact(target_user_id: string): Promise<Deletio
  */
 export async function getDeletionRequest(requestId: string): Promise<DeletionRequest | null> {
   try {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+      return []
+    }
     const { data, error } = await supabaseAdmin
       .from('deletion_requests')
       .select(
@@ -401,6 +404,9 @@ export async function getAllDeletionRequests(params?: {
  */
 export async function getUserDeletionRequests(userId: string): Promise<DeletionRequest[]> {
   try {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+      return []
+    }
     const { data, error } = await supabaseAdmin
       .from('deletion_requests')
       .select(

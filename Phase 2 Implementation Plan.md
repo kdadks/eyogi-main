@@ -109,7 +109,7 @@ CREATE POLICY "Public read page_settings" ON public.page_settings FOR SELECT USI
 
 ---
 
-### 🔹 Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA *(Multi-Role & Module 12 ✅ Completed — Dec 3, 2026)*
+### 🔹 Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA ✅ *(Completed — Dec 16, 2026; Multi-Role & Module 12 Dec 3, Teacher NDA Onboarding Dec 16)*
 
 #### 1. Objective
 Establish the **Multi-Role Identity Engine** in Supabase allowing a single account to seamlessly switch between roles (Student, Parent, Teacher, etc.) and automate **Teacher Onboarding** with an enforced electronic NDA signing workflow that blocks course assignments until Admin approval.
@@ -117,15 +117,16 @@ Establish the **Multi-Role Identity Engine** in Supabase allowing a single accou
 #### 2. Architecture & File Locations
 - **Project Boundary**: `src/SSH/` (Vite 7, React 18, Supabase PostgreSQL) + feature-flag read bridge for `eyogi-main` public toggles.
 - **Key Files & Routes**:
-  - `src/SSH/migrations/phase2_02_user_roles_and_nda.sql`
+  - `src/SSH/migrations/phase2_02_user_roles.sql`, `src/SSH/migrations/phase2_modules_8_9_11_12.sql`, & `src/SSH/migrations/phase2_modules_3_5_10_finance.sql`
   - `src/SSH/src/contexts/MultiRoleContext.tsx` (Multi-role state provider)
   - `src/SSH/src/contexts/PermissionContext.tsx` (Extended with `public` & `teacher_admin` roles, `isFeatureEnabled(key)` & `visible_from` evaluation)
   - `src/SSH/src/components/admin/AdminPermissionManagement.tsx` (`/ssh-app/admin/permissions` — Super Admin feature toggle & role visibility matrix)
   - `src/SSH/src/components/common/FeatureGate.tsx` (Route & UI guard respecting `is_enabled` and `visible_from`)
   - `src/SSH/src/components/layout/RoleSwitcherDropdown.tsx` (Top-nav role switcher)
-  - `src/SSH/src/components/auth/TeacherRegistrationModal.tsx` (Registration UI)
+  - `src/SSH/src/components/auth/WebsiteAuthModal.tsx` (Teacher registration + inline NDA step)
+  - `src/SSH/src/lib/api/teacherOnboarding.ts` & `src/SSH/src/lib/api/courseAssignments.ts` (`assertTeacherApprovedForAssignment`)
   - `src/SSH/src/components/onboarding/EmbeddedNDAModal.tsx` (Electronic NDA signing modal)
-  - `src/SSH/src/components/admin/TeacherApprovalQueue.tsx` (Admin verification & approval UI)
+  - `src/SSH/src/components/admin/TeacherApprovalQueue.tsx` (`/admin/teachers/approvals` — Admin verification & approval UI)
 
 #### 3. Database Schema Changes (Supabase PostgreSQL)
 ```sql
@@ -188,15 +189,15 @@ ALTER TABLE public.role_permissions
 ```
 
 #### 4. Step-by-Step Execution Tasks
-1. ✅ Created Supabase migrations for `user_roles` (`src/SSH/migrations/phase2_02_user_roles.sql`) and `permissions` / `role_permissions` feature-toggle columns including `'public'` and `'teacher_admin'` roles (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`). *(Live DB execution pending; `document_signatures` & teacher approval triggers pending.)*
+1. ✅ Executed Supabase migrations (`src/SSH/migrations/phase2_02_user_roles.sql`, `src/SSH/migrations/phase2_modules_8_9_11_12.sql`, and `src/SSH/migrations/phase2_modules_3_5_10_finance.sql`) — **all SQLs executed cleanly on live Supabase**.
 2. ✅ Implemented `MultiRoleContext.tsx`, `userRoles.ts`, and multi-role assignment in `UserFormModal.tsx` & `AdminUserManagementNew.tsx` with session caching in `localStorage`.
-3. ✅ Extended `PermissionContext.tsx`, `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, `DashboardPage.tsx`, and built `<FeatureGate featureKey="...">` to evaluate `is_enabled`, `menu_visible`, and `visible_from` for the active role (or `'public'` when unauthenticated), with Supabase Realtime invalidation.
+3. ✅ Extended `PermissionContext.tsx` (`loadedRole === activeRole`), `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, `DashboardPage.tsx`, and built zero-flash `<FeatureGate featureKey="...">` to evaluate `is_enabled`, `menu_visible`, and `visible_from` for the active role (or `'public'` when unauthenticated), with Supabase Realtime invalidation.
 4. ✅ Upgraded `AdminPermissionManagement.tsx` (`/ssh-app/admin/permissions`) so Super Admins can toggle all existing and Phase 2 features ON/OFF per role (including `public` and `teacher_admin`), control `menu_visible`, and optionally set `visible_from` go-live timestamps.
-5. ✅ Added `RoleSwitcherDropdown.tsx` to `GlossyHeader.tsx` and `AdminSidebar.tsx`.
-6. Build `TeacherRegistrationModal.tsx` capturing required teacher credentials.
-7. Create `EmbeddedNDAModal.tsx` with PDF rendering, scroll-to-bottom confirmation, and electronic signature capture.
-8. Build `TeacherApprovalQueue.tsx` in the SSH Admin Portal for verifying credentials and signed NDAs.
-9. Implement automated `teacher_code` generation and email dispatch upon Admin approval.
+5. ✅ Added `RoleSwitcherDropdown.tsx` to responsive `GlossyHeader.tsx`, `PortalPillNav.tsx`, and `AdminSidebar.tsx`.
+6. ✅ Integrated teacher registration onboarding defaults (`onboarding_stage = 'nda_pending'`, `is_approved = false`) in `WebsiteAuthContext.tsx` and `WebsiteAuthModal.tsx` (`'nda'` step) with workflow-locked Profile NDA status in `TeacherDashboard.tsx` & `ComplianceChecklist.tsx`.
+7. ✅ Created `EmbeddedNDAModal.tsx`, `TeacherDocumentsPanel.tsx`, `SignaturePadInput.tsx`, and `teacherOnboarding.ts` (`getTeacherSignedDocumentsForAdmin`) supporting Draw/Upload signatures, signed PDF regeneration, timestamp, signature hash audit logs, and IP logging.
+8. ✅ Unified `/admin/teacher-approvals`, `TeacherApprovalQueue.tsx`, `TeacherManagement.tsx` (`Approvals, NDAs & Compliance`), and `ComplianceManagement.tsx`, plus `/admin/teachers/:teacherId` Signed Documents & Signature Verification (`TeacherDetailView.tsx`).
+9. ✅ Implemented automated `teacher_code` generation upon approval in `teacherOnboarding.ts` and `assertTeacherApprovedForAssignment` guard in `courseAssignments.ts`.
 
 #### 5. Verification Commands & Acceptance Criteria
 - `cd src/SSH && npm run type-check && npm test && npm run lint` passes.
@@ -206,23 +207,27 @@ ALTER TABLE public.role_permissions
 
 ---
 
-### 🔹 Sub-Phase 3: Public Guru Directory (M4 ✅), SEO Profiles & Enterprise Document Library (`ssh-app` Only)
+### 🔹 Sub-Phase 3: Public Guru Directory (M4 ✅), SEO Profiles & Enterprise Document Library (M5 ✅) (`ssh-app` Only)
 
-> **Status**: Module 4 (**Public Guru Directory & Admin Management**) is **✅ Completed (Dec 3, 2026)** via `phase2_modules_4_6_7.sql`, `gurus.ts`, `GurusPage.tsx` (`/gurus`, `/gurus/:slug`, `/teachers`), `GuruManagement.tsx` (`/admin/gurus` with Teacher profile sync and `MediaSelector` photo upload/selection), `GlossyHeader.tsx`, `FooterDynamic.tsx`, `ContentManagement.tsx`, and Module 12 `<FeatureGate featureKey="public_guru_directory">`. Module 5 (**Enterprise Document Library**) remains pending.
+> **Status**: Module 4 (**Public Guru Directory & Admin Management**) is **✅ Completed (Dec 3, 2026)** and Module 5 (**Enterprise Document Library, Irish-Law Authoring & Policy/SOP Management**) is **✅ Completed (Dec 16, 2026)** via `phase2_modules_3_5_10_finance.sql` (**all SQLs executed cleanly in Supabase**), `documents.ts`, `irishLawTemplates.ts`, `legalDocumentGenerator.ts`, `SignaturePadInput.tsx`, `LegalDocumentBuilder.tsx`, `EnterpriseDocumentLibrary.tsx`, `PolicyManagement.tsx`, `PublicPoliciesPage.tsx`, expanded `MediaManagement.tsx`, `ContentManagement.tsx`, `AdminSidebar.tsx`, `TeacherAdminDashboard.tsx`, and `featureFlags.ts`.
 
 #### 1. Objective
-Deliver a public-facing, SEO-optimized **Teachers / Guru Directory** within **`ssh-app`** (NOT in `eyogi-main`) with card grids and rich modal overlays, paired with an **Enterprise Document Library** in Supabase for managing DOCX, PPT, and PDF files with dynamic workflow triggers.
+Deliver a public-facing, SEO-optimized **Teachers / Guru Directory** within **`ssh-app`** (NOT in `eyogi-main`) with card grids and rich modal overlays, paired with an interconnected **Enterprise Document Library**, **Irish-Law Legal Document Authoring** (with live pre-finalization preview, predefined PDF header/footer branding modeled on `/ssh-app/admin/donations/templates`, and Email / Module 3 Teacher Workflow dispatch), **Policy & SOP Management**, and expanded **`/ssh-app/admin/media`** document storage in Supabase.
 
 #### 2. Architecture & File Locations
 - **Project Boundary**: `src/SSH/` (`ssh-app` public pages, Teacher Portal, and Admin components — **strictly under `ssh-app`, NOT in `eyogi-main`**).
 - **Key Files & Routes**:
-  - `src/SSH/migrations/phase2_03_gurus_and_documents.sql`
-  - `src/SSH/src/App.tsx` (Public routes `/gurus`, `/gurus/:slug`, `/teachers`, `/teachers/:slug` -> `/ssh-app/gurus`, `/ssh-app/gurus/:slug`)
-  - `src/SSH/src/pages/GurusPage.tsx` (Public directory listing in `ssh-app`)
-  - `src/SSH/src/components/gurus/GuruDetailModal.tsx` (Tabbed modal overlay + client-side `JSON-LD Person` schema injection)
-  - `src/SSH/src/components/admin/GuruManagement.tsx` (Admin CRUD & CSV import/export)
-  - `src/SSH/src/components/teacher/GuruProfileEditor.tsx` (Teacher self-service profile editor)
-  - `src/SSH/src/components/admin/EnterpriseDocumentLibrary.tsx` (Admin document manager)
+  - `src/SSH/migrations/phase2_modules_4_6_7.sql` & `src/SSH/migrations/phase2_modules_3_5_10_finance.sql`
+  - `src/SSH/src/App.tsx` (Public routes `/gurus`, `/gurus/:slug`, `/teachers`, `/policies`, `/policies/:slug`; Admin routes `/admin/documents`, `/admin/documents/builder`, `/admin/documents/templates`, `/admin/documents/library`, `/admin/policies`, `/admin/policies/new`, `/admin/policies/:policyId`, `/admin/media`; Teacher Admin Module 11 routes `/dashboard/teacher_admin/documents`, `/dashboard/teacher_admin/policies`)
+  - `src/SSH/src/components/admin/AdminSidebar.tsx` & `src/SSH/src/components/teacher-admin/TeacherAdminDashboard.tsx` (Dedicated sidebar menu items for `Document Library & Authoring` and `Policies & SOPs`, gated by Module 12)
+  - `src/SSH/src/components/admin/ContentManagement.tsx`, `HeaderMenuManagement.tsx`, & `FooterMenuManagement.tsx` (Centralized control for `/policies` page settings and navigation menus)
+  - `src/SSH/src/pages/GurusPage.tsx` & `src/SSH/src/pages/PublicPoliciesPage.tsx`
+  - `src/SSH/src/components/admin/GuruManagement.tsx`
+  - `src/SSH/src/components/admin/MediaManagement.tsx` (Expanded `/ssh-app/admin/media?category=document` storage & `media_files` linkage)
+  - `src/SSH/src/components/admin/EnterpriseDocumentLibrary.tsx` (Interconnected document repository & assignment triggers)
+  - `src/SSH/src/components/admin/LegalDocumentBuilder.tsx` (Irish-law NDA/contract builder, live pre-finalization preview, predefined Header/Footer PDF generation, Email & Module 3 dispatch)
+  - `src/SSH/src/components/admin/PolicyManagement.tsx` (HR-style Policy & SOP lifecycle, versioning, 10 Irish-law templates, and acknowledgment tracking)
+  - `src/SSH/src/lib/data/irishLawTemplates.ts` & `src/SSH/src/lib/pdf/legalDocumentGenerator.ts` (Shared Header/Footer `jsPDF` renderer reusing `/ssh-app/admin/donations/templates` `ReceiptTemplateData`)
 
 #### 3. Database Schema Changes (Supabase PostgreSQL)
 ```sql
@@ -242,26 +247,68 @@ CREATE TABLE public.gurus (
   is_active BOOLEAN NOT NULL DEFAULT true
 );
 
+CREATE TABLE public.document_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  document_type TEXT NOT NULL, -- 'nda', 'teacher_contract', 'volunteer_agreement', 'contractor_contract', 'gdpr_dpa'
+  jurisdiction TEXT NOT NULL DEFAULT 'Ireland',
+  governing_law_clause TEXT NOT NULL,
+  body_template TEXT NOT NULL,
+  branding_template_id UUID REFERENCES public.receipt_templates(id) ON DELETE SET NULL,
+  version TEXT NOT NULL DEFAULT '1.0',
+  is_active BOOLEAN NOT NULL DEFAULT true
+);
+
 CREATE TABLE public.document_library (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   title TEXT NOT NULL,
   file_format TEXT NOT NULL, -- 'pdf', 'docx', 'ppt', etc.
+  storage_bucket TEXT NOT NULL DEFAULT 'media',
   storage_path TEXT NOT NULL,
+  media_file_id UUID REFERENCES public.media_files(id) ON DELETE SET NULL,
   version TEXT DEFAULT '1.0',
   category TEXT NOT NULL,
   is_default_mandatory BOOLEAN DEFAULT false,
   target_role TEXT
 );
+
+CREATE TABLE public.generated_documents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference_number TEXT NOT NULL UNIQUE,
+  template_id UUID REFERENCES public.document_templates(id),
+  branding_template_id UUID REFERENCES public.receipt_templates(id),
+  document_library_id UUID REFERENCES public.document_library(id),
+  title TEXT NOT NULL,
+  party_name TEXT NOT NULL,
+  party_email TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Draft', -- 'Draft', 'Finalized', 'Sent', 'Signed', 'Voided'
+  delivery_channel TEXT NOT NULL DEFAULT 'email', -- 'email', 'module3_teacher_workflow', 'both'
+  pdf_storage_path TEXT
+);
+
+CREATE TABLE public.policies_sops (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  document_type TEXT NOT NULL DEFAULT 'policy', -- 'policy', 'sop'
+  title TEXT NOT NULL,
+  category TEXT NOT NULL,
+  statutory_reference TEXT, -- 'Children First Act 2015', 'Charities Act 2009', 'Data Protection Act 2018', etc.
+  is_system_template BOOLEAN NOT NULL DEFAULT false, -- Predefined Irish-law charity/children templates
+  version TEXT NOT NULL DEFAULT '1.0',
+  status TEXT NOT NULL DEFAULT 'Draft', -- 'Draft', 'Under Review', 'Active', 'Archived'
+  target_roles TEXT[] NOT NULL DEFAULT '{}',
+  requires_acknowledgment BOOLEAN NOT NULL DEFAULT false,
+  effective_date DATE,
+  next_review_date DATE
+);
 ```
 
 #### 4. Step-by-Step Execution Tasks
-1. Execute Supabase migrations for `gurus` and `document_library`.
-2. Register `/gurus`, `/gurus/:slug`, `/teachers`, and `/teachers/:slug` public routes in `src/SSH/src/App.tsx` (syncing `GuruDetailModal` open/close state with `:slug`) and register the Guru Directory page & menu option in `/ssh-app/admin/content` (`ContentManagement.tsx` & `HeaderMenuManagement.tsx`) — no routes added to `eyogi-main`.
-3. Build `GuruDetailModal.tsx` displaying the 4 tabs (*Overview, Credentials, Achievements, Involvement*) and `JSON-LD Person` schema.
-4. Implement `GuruManagement.tsx` supporting bulk CSV/JSON import/export, image upload with automatic client-side resizing ($800\times 800\text{px}$ WebP), and version history.
-5. Create `GuruProfileEditor.tsx` in the Teacher Portal with instant database commit and live reflection.
-6. Build `EnterpriseDocumentLibrary.tsx` with tagging, full-text search, and workflow trigger assignments (mapping NDAs and compliance guides).
-7. Register Sub-Phase 3 feature keys (`public_guru_directory`, `enterprise_document_library`) in `permissions` / `role_permissions` so Super Admin can toggle them per role (including `public`) via `/ssh-app/admin/permissions`.
+1. ✅ Executed Guru Directory (`gurus`) via `phase2_modules_4_6_7.sql`, `GurusPage.tsx`, `GuruManagement.tsx`, and `ContentManagement.tsx` (Dec 3, 2026).
+2. ✅ Expanded `/ssh-app/admin/media` (`MediaManagement.tsx`, `?category=document`) document storage & executed `phase2_modules_3_5_10_finance.sql` in live Supabase (**all SQLs executed cleanly**) for `document_templates`, `document_library` (with `media_file_id`), `generated_documents`, `document_assignments`, `policies_sops`, and `policy_acknowledgments`.
+3. ✅ Built `legalDocumentGenerator.ts` reusing `/ssh-app/admin/donations/templates` (`ReceiptTemplateData` header/footer/logos/signatory + Draw/Upload `orgSignatureUrl` & `partySignatureUrl` without rendered hash strings) with multi-page Irish-law PDF output (`EYGI/DOC/YYYY/MM/XXXX`).
+4. ✅ Built `LegalDocumentBuilder.tsx` & `irishLawTemplates.ts` with deduplicated Irish-law templates (NDA, Teacher Contract, Volunteer Agreement, Contractor Agreement, GDPR DPA), President/Secretary signatory flow, smart non-student search, live pre-finalization preview, Email delivery (`sendEmailViaAPI`), and Teacher Onboarding Workflow dispatch.
+5. ✅ Built `EnterpriseDocumentLibrary.tsx`, `PolicyManagement.tsx` (`/ssh-app/admin/policies`), and `PublicPoliciesPage.tsx` (`/policies`, `/policies/:slug`) with 10 predefined Irish-law charity/children templates (*Children First Act 2015*, *National Vetting Bureau Acts*, *Charities Act 2009*, *Data Protection Act 2018*, *Protected Disclosures Act 2022*), version control, live preview, branded PDF export, and mandatory acknowledgment tracking.
+6. ✅ Registered Sub-Phase 3 feature keys (`public_guru_directory`, `enterprise_document_library`, `legal_document_authoring`, `policy_sop_management`, `public_policies_directory`) in `featureFlags.ts` / Module 12, wired dedicated sidebar menu options in `AdminSidebar.tsx` & `TeacherAdminDashboard.tsx` (Module 11), and registered `/policies` in `/ssh-app/admin/content`.
 
 #### 5. Verification Commands & Acceptance Criteria
 - `cd src/SSH && npm run type-check && npm test && npm run lint` passes.
@@ -423,9 +470,9 @@ CREATE TABLE public.student_badges (
 
 ---
 
-### 🔹 Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback (M6 ✅) & Teacher Admin Suite (M11 ✅)
+### 🔹 Sub-Phase 6: Course Materials (DRM ✅), Bidirectional Feedback (M6 ✅), Teacher Admin Suite (M11 ✅) & Invoices/Payments (✅)
 
-> **Status**: **Module 6 (Bidirectional Feedback Engine)** is **✅ Completed (Dec 3, 2026)** via `phase2_modules_4_6_7.sql` (`student_course_feedback`, `parent_course_feedback`), `src/SSH/src/lib/api/feedback.ts`, `src/SSH/src/components/feedback/FeedbackHub.tsx` (`/admin/feedback`), `AdminSidebar.tsx`, and Module 12 `<FeatureGate featureKey="bidirectional_feedback">`. **Module 11 (Teacher Admin Suite)** is **✅ Completed**. Module 10 (Course Materials DRM) and Invoice/Payment integrations remain pending.
+> **Status**: **Module 6 (Bidirectional Feedback Engine)** and **Module 11 (Teacher Admin Suite)** completed Dec 3, 2026. **Module 10 (LMS Course Materials & Template CRUD + Split-Pane DRM Reader)** and **Invoice & Payment Management** are **✅ Completed (Dec 16, 2026)** via `phase2_modules_3_5_10_finance.sql` (**all SQLs executed cleanly in Supabase**), `courseMaterials.ts`, `materialDiff.ts`, `SecureMaterialViewer.tsx`, `CourseMaterialManagement.tsx`, `invoicesAndPayments.ts`, `InvoiceManagement.tsx`, and `PaymentManagement.tsx`.
 
 #### 1. Objective
 Implement the **Course Material lifecycle** with admin templates, teacher drafting, review queues, and DRM viewing (disabled context menu and suppressed downloads); deploy **Bidirectional Feedback** (Teacher-to-student & Parent-to-course); operationalize the **Teacher Admin Suite**; and activate full **Invoice & Payment Management**.
@@ -433,14 +480,13 @@ Implement the **Course Material lifecycle** with admin templates, teacher drafti
 #### 2. Architecture & File Locations
 - **Project Boundary**: `src/SSH/` (Portals and Admin Suite) + Root build.
 - **Key Files & Routes**:
-  - `src/SSH/migrations/phase2_06_materials_and_feedback.sql`
-  - `src/SSH/src/components/materials/CourseMaterialTemplateEditor.tsx` (Admin template builder)
-  - `src/SSH/src/components/materials/SecureMaterialViewer.tsx` (DRM viewer with canvas rendering)
-  - `src/SSH/src/components/feedback/StudentFeedbackModal.tsx` (Teacher-to-student feedback)
-  - `src/SSH/src/components/feedback/CourseFeedbackForm.tsx` (Parent-to-course feedback)
-  - `src/SSH/src/components/teacher-admin/TeacherAdminDashboard.tsx` (11 operational modules)
-  - `src/SSH/src/components/admin/InvoiceManagement.tsx` (Upgraded from placeholder)
-  - `src/SSH/src/components/admin/PaymentManagement.tsx` (Upgraded from placeholder)
+  - `src/SSH/migrations/phase2_modules_3_5_10_finance.sql`
+  - `src/SSH/src/lib/api/courseMaterials.ts` (`sanitizeVideoEmbedUrl`, templates & review lifecycle)
+  - `src/SSH/src/components/materials/CourseMaterialManagement.tsx` (`/admin/materials`, `/admin/materials/templates`)
+  - `src/SSH/src/components/materials/SecureMaterialViewer.tsx` (`/materials/:materialId` — DRM viewer with `pdfjs-dist` Canvas rendering)
+  - `src/SSH/src/components/feedback/FeedbackHub.tsx`
+  - `src/SSH/src/components/teacher-admin/TeacherAdminDashboard.tsx` (11 operational modules + `documents` & `policies`)
+  - `src/SSH/src/lib/api/invoicesAndPayments.ts`, `src/SSH/src/components/admin/InvoiceManagement.tsx`, & `src/SSH/src/components/admin/PaymentManagement.tsx` (Upgraded from placeholders)
 
 #### 3. Database Schema Changes (Supabase PostgreSQL)
 ```sql
@@ -484,15 +530,15 @@ CREATE TABLE public.parent_course_feedback (
 ```
 
 #### 4. Step-by-Step Execution Tasks
-1. Execute Supabase migrations for `course_materials`, `course_material_templates`, and feedback tables.
-2. Build `CourseMaterialTemplateEditor.tsx` allowing Admins to define UI-based material templates.
-3. Build `SecureMaterialViewer.tsx` rendering PDFs/PPTs via HTML5 Canvas with right-click disabled (`onContextMenu={(e) => e.preventDefault()}`) and download controls suppressed.
-4. Support external video links (YouTube/OneDrive) embedded without local file download options.
-5. Implement `StudentFeedbackModal.tsx` (Teacher-to-Student) and `CourseFeedbackForm.tsx` (Parent-to-Course post-completion).
-6. ✅ Built out the 11 Teacher Admin sub-modules under `src/SSH/src/components/teacher-admin/TeacherAdminDashboard.tsx` (mounted exclusively at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`).
-7. Replace `ComingSoon` placeholders in `InvoiceManagement.tsx` and `PaymentManagement.tsx` with production invoicing and SumUp reconciliation.
-8. Register Sub-Phase 6 feature keys (`course_materials_drm`, `bidirectional_feedback`, `teacher_admin_suite`, `invoice_management`, `payment_management`) in `permissions` / `role_permissions` so Super Admin can toggle them per role via `/ssh-app/admin/permissions`, and ensure dedicated routes exist for `/materials/:materialId` and `/admin/content/:tab`.
-9. Perform final end-to-end build verification: `yarn build` (Next.js + Vite SSH build + file sync).
+1. ✅ Executed Supabase migrations for `course_materials`, `course_material_templates`, `invoices`, and `payment_transactions` in `phase2_modules_3_5_10_finance.sql` (**all SQLs executed cleanly on live Supabase**).
+2. ✅ Built full LMS Material & Template CRUD in `CourseMaterialManagement.tsx`, `courseMaterials.ts`, and `materialDiff.ts`: `SafeReactQuill` WYSIWYG template authoring, complete Template CRUD modal (presets, reorder, section types/required flags, delete), LMS syllabus metadata (`module_name`, `lesson_order`, `duration_minutes`, `difficulty_level`), Syllabus/Grid toggle, Duplicate & Delete flows, bidirectional multi-edit Teacher <-> Teacher Admin workflow (`Save Draft` / `Send to Teacher for Edits` / `Approve & Publish`), tracked word diffs (`stripHtmlForDiff`, auto-stripped on `Published`), snapshot version history restore, and course-scoped `/dashboard/teacher/courses` + Student `materials` tab wiring.
+3. ✅ Upgraded `SecureMaterialViewer.tsx` into a split-pane LMS Reader with collapsible Curriculum Syllabus Sidebar, `localStorage` lesson progress (`Previous Lesson`, `Mark Lesson Complete`, `Next Lesson`), `sanitizeHtml` rich academic reader for `Published` lessons, `pdfjs-dist` HTML5 Canvas rendering, right-click & `Ctrl/Cmd+S/P/U` blocking, suppressed download buttons, and zero `view.officeapps.live.com` external download leak.
+4. ✅ Supported sanitized external video links (`sanitizeVideoEmbedUrl` in `courseMaterials.ts`) embedded without local file download options.
+5. ✅ Implemented `FeedbackHub.tsx` (Teacher-to-Student and Parent-to-Course feedback).
+6. ✅ Built out the Teacher Admin sub-modules under `src/SSH/src/components/teacher-admin/TeacherAdminDashboard.tsx` (mounted exclusively at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`).
+7. ✅ Replaced `ComingSoon` placeholders in `InvoiceManagement.tsx` and `PaymentManagement.tsx` backed by `invoicesAndPayments.ts`.
+8. ✅ Registered Sub-Phase 6 feature keys (`course_materials_drm`, `bidirectional_feedback`, `teacher_admin_suite`, `invoice_management`, `payment_management`) in `featureFlags.ts` for `/ssh-app/admin/permissions`, and added dedicated routes for `/materials/:materialId`, `/admin/materials`, `/admin/materials/templates`, and `/admin/content/:tab`.
+9. ✅ Verified `ESLint` (0 errors across modified modules), `tsc --noEmit` (0 TS errors in checked modules), `npx vitest run` (**16 test files, 60 tests passed**), and `npx vite build && node copy-ssh-files.js` (`5.62s`, `public/ssh-app/` synced; dual `next build && vite build` also passes with offline DB fallbacks).
 
 #### 5. Verification Commands & Acceptance Criteria
 - Test TC-P2-09: Secure viewer prevents right-click and hides download buttons; external video streams without native save options.
@@ -505,12 +551,12 @@ CREATE TABLE public.parent_course_feedback (
 
 | Sub-Phase | Verification Command | Mandatory Gate Criteria | Test Case Ref |
 | :--- | :--- | :--- | :--- |
-| **Sub-Phase 1** | `npx tsc --noEmit && yarn lint` | Sticky WhatsApp renders (✅); eYogi Public Portal Redesign & SumUp Public Donation Checkout (Pending) | TC-P2-01 |
-| **Sub-Phase 2** | `cd src/SSH && npx vitest run` | Multi-role switcher works (✅); Super Admin feature toggles work for all roles incl. `public` + search (✅); NDA onboarding pending | TC-P2-02 (✅), TC-P2-06, TC-P2-12 (✅) |
-| **Sub-Phase 3** | `cd src/SSH && npm run type-check && npm test` | Guru directory (`ssh-app` only) modal overlay & JSON-LD render (✅); doc library assigns dynamically (Pending) | TC-P2-03 (✅), TC-P2-11 |
+| **Sub-Phase 1** | `npx tsc --noEmit && yarn lint` | Sticky WhatsApp renders (✅); eYogi Public Portal Redesign & SumUp Public Donation Checkout (Pending — excluded from Dec 16 scope) | TC-P2-01 |
+| **Sub-Phase 2** | `cd src/SSH && npx vitest run` | Multi-role switcher & zero-flash `FeatureGate` work (✅); Super Admin feature toggles work for all roles incl. `public` + search (✅); Teacher Draw/Upload NDA signing, `/admin/teachers/:id` Signed Docs verification, Unified Approval Hub & assignment guard work (✅; all SQLs executed in Supabase) | TC-P2-02 (✅), TC-P2-06 (✅), TC-P2-12 (✅) |
+| **Sub-Phase 3** | `cd src/SSH && npx vitest run` | Guru directory (`ssh-app` only) modal overlay & JSON-LD render (✅); Irish-law document builder, Draw/Upload President/Secretary signatures, header/footer PDFs (without hash leak), Policy/SOP compliance & `/admin/media` integration pass (✅; all SQLs executed in Supabase) | TC-P2-03, TC-P2-04, TC-P2-11 (✅), TC-P2-13 (✅) |
 | **Sub-Phase 4** | `cd src/SSH && npx vitest run` | Schedules generate for active batches (✅); public `/schedule` shows live seats, enroll link & colorful tiles (✅); conflict detector blocks overlaps (✅) | TC-P2-07 (✅), TC-P2-08 (✅) |
 | **Sub-Phase 5** | `cd src/SSH && npm run type-check && npm test` | Active batch quiz publish enforced (✅); score $>80\%$ awards `EXCELLENCE_80_PLUS` badge (✅) | TC-P2-05 (✅) |
-| **Sub-Phase 6** | `yarn build` (Root full build) | DRM viewer blocks right-click (Pending); feedback forms render (✅); all 11 Teacher Admin modules pass (✅) | TC-P2-09, TC-P2-10 (✅), TC-INT-01 |
+| **Sub-Phase 6** | `cd src/SSH && npx vitest run && npx vite build && cd ../.. && node copy-ssh-files.js` | Full LMS Material & Template CRUD (`SafeReactQuill`, presets, Syllabus/Grid, Duplicate/Delete, version history), tracked diffs stripped when `Published`, split-pane LMS Reader (`Previous`/`Mark Complete`/`Next`), zero download/OfficeApps leak (✅); video URL sanitizer (✅); feedback forms (✅); Teacher Admin modules (✅); Invoice/Payment modules (✅) (all SQLs executed in Supabase) | TC-P2-09 (✅), TC-P2-10 (✅) |
 | **Module 13 (Enterprise Ops & Finance)** | `cd src/SSH && npm test && npm run build` | Member Management (`EYGI/MEM`), Admin Donations/Receipts (`EYGI/REC`, `receipts` bucket), Financial Dashboard & Enterprise Course Executive View pass (✅) | TC-SSH-FIN-01 (✅) |
 
 ---

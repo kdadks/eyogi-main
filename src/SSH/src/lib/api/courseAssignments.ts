@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '../supabase'
 import type { CourseAssignment } from '../../types'
 import { queryCache, CACHE_DURATIONS, createCacheKey } from '../cache'
+import { assertTeacherApprovedForAssignment } from './teacherOnboarding'
 
 /**
  * Get course assignments for a teacher
@@ -45,6 +46,8 @@ export async function assignCourseToTeacher(
   notes?: string,
 ): Promise<CourseAssignment> {
   try {
+    await assertTeacherApprovedForAssignment(teacherId)
+
     const insertData: Record<string, unknown> = {
       course_id: courseId,
       teacher_id: teacherId, // teacherId is profiles.id (UUID)

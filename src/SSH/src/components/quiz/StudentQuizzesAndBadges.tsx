@@ -2,7 +2,11 @@ import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AcademicCapIcon, TrophyIcon } from '@heroicons/react/24/outline'
 import type { Quiz, QuizAttempt, StudentBadge } from '../../types'
-import { getQuizAttempts, getQuizzes, getStudentBadges } from '../../lib/api/quizzes'
+import {
+  getPublishedQuizzesForStudents,
+  getQuizAttempts,
+  getStudentBadges,
+} from '../../lib/api/quizzes'
 import { supabaseAdmin } from '../../lib/supabase'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card'
 import { Badge } from '../ui/Badge'
@@ -32,8 +36,8 @@ export default function StudentQuizzesAndBadges({
         return
       }
 
-      // Resolve enrolled courses for these students/children from DB + optional prop
       const allowedCourseIds = new Set<string>(enrolledCourseIds || [])
+      const allowedBatchIds = new Set<string>()
       const [{ data: enrollmentRows }, { data: batchRows }] = await Promise.all([
         supabaseAdmin
           .from('enrollments')
@@ -42,7 +46,7 @@ export default function StudentQuizzesAndBadges({
           .not('status', 'in', '(rejected,cancelled)'),
         supabaseAdmin
           .from('batch_students')
-          .select('batches(course_id)')
+          .select('batch_id, batches(course_id)')
           .in('student_id', studentIds),
       ])
 
@@ -51,21 +55,26 @@ export default function StudentQuizzesAndBadges({
       })
       ;(batchRows || []).forEach(
         (row: {
+          batch_id?: string | null
           batches?: { course_id?: string | null } | Array<{ course_id?: string | null }> | null
         }) => {
+          if (row.batch_id) allowedBatchIds.add(row.batch_id)
           const b = Array.isArray(row.batches) ? row.batches[0] : row.batches
           if (b?.course_id) allowedCourseIds.add(b.course_id)
         },
       )
 
-      const [qList, aList, bList] = await Promise.all([
-        allowedCourseIds.size > 0 ? getQuizzes({ status: 'Published' }) : Promise.resolve([]),
+      const [scopedQuizzes, aList, bList] = await Promise.all([
+        getPublishedQuizzesForStudents({
+          studentIds,
+          allowedCourseIds,
+          allowedBatchIds,
+        }),
         getQuizAttempts({ student_ids: studentIds }),
         getStudentBadges(studentIds),
       ])
 
       if (!active) return
-      const scopedQuizzes = qList.filter((q) => allowedCourseIds.has(q.course_id))
       const scopedQuizIds = new Set(scopedQuizzes.map((q) => q.id))
       setQuizzes(scopedQuizzes)
       setAttempts(aList.filter((a) => scopedQuizIds.has(a.quiz_id)))
@@ -79,6 +88,9 @@ export default function StudentQuizzesAndBadges({
       active = false
     }
   }, [studentIds, enrolledCourseIds])
+
+  const studentQuerySuffix =
+    studentIds.length === 1 ? `?studentId=${encodeURIComponent(studentIds[0])}` : ''
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -96,12 +108,21 @@ export default function StudentQuizzesAndBadges({
             <p className="text-sm text-gray-500">
               {studentIds.length === 0
                 ? 'Add a child and enroll them in a course to see published quizzes.'
-                : 'No published quizzes are available for your enrolled courses yet.'}
+                : 'No published quizzes are available yet.'}
             </p>
           ) : (
             <div className="space-y-2.5">
               {quizzes.map((q) => {
                 const attempt = attempts.find((a) => a.quiz_id === q.id)
+                const ctaLabel =
+                  attempt?.status === 'Graded'
+                    ? 'View Marking & Answers'
+                    : attempt?.status === 'Submitted'
+                      ? 'View Submitted'
+                      : attempt?.status === 'Draft'
+                        ? 'Resume Quiz'
+                        : 'Answer Quiz'
+
                 return (
                   <div
                     key={q.id}
@@ -110,18 +131,18 @@ export default function StudentQuizzesAndBadges({
                     <div>
                       <div className="font-semibold text-gray-900">{q.title}</div>
                       <div className="text-xs text-gray-500">
-                        {q.course?.title || 'Course'}
-                        {attempt ? ` • ${attempt.status}` : ''}
+                        {q.course?.title || 'General Assessment'}
+                        {attempt ? ` • ${attempt.status}` : ' • Not Started'}
                         {attempt?.score !== null && attempt?.score !== undefined
-                          ? ` (${attempt.score}%)`
+                          ? ` (${attempt.score}% — ${attempt.passed ? 'Passed' : 'Needs Review'})`
                           : ''}
                       </div>
                     </div>
                     <Link
-                      to={`/quizzes/${q.id}`}
-                      className="px-3 py-1.5 rounded-md bg-orange-600 text-white text-xs font-medium hover:bg-orange-700"
+                      to={`/quizzes/${q.id}${studentQuerySuffix}`}
+                      className="px-3 py-1.5 rounded-md bg-orange-600 text-white text-xs font-medium hover:bg-orange-700 whitespace-nowrap"
                     >
-                      {attempt?.status === 'Graded' ? 'View Result' : 'Open Quiz'}
+                      {ctaLabel}
                     </Link>
                   </div>
                 )

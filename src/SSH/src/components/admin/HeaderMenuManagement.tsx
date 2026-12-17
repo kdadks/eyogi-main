@@ -125,6 +125,7 @@ export default function HeaderMenuManagement() {
   }> = [
     { title: 'Live Schedule', url: '/schedule', icon: 'Calendar', builtInKey: 'live-schedule' },
     { title: 'Gurus', url: '/gurus', icon: 'Users', builtInKey: 'gurus' },
+    { title: 'Policies', url: '/policies', icon: 'Shield', builtInKey: 'policies' },
     { title: '← eYogi Gurukul', url: '#main-site', icon: 'Home', builtInKey: 'main-site' },
     { title: 'Sign In', url: '#signin', icon: 'Lock', builtInKey: 'auth-signin' },
     { title: 'Register Now', url: '#signup', icon: 'User', builtInKey: 'auth-signup' },
@@ -684,6 +685,7 @@ export default function HeaderMenuManagement() {
                       <option value="/gurukuls|Gurukuls">Gurukuls (/gurukuls)</option>
                       <option value="/gurus|Gurus">Gurus Directory (/gurus)</option>
                       <option value="/schedule|Live Schedule">Live Course Schedule (/schedule)</option>
+                      <option value="/policies|Policies">Policies &amp; Governance (/policies)</option>
                       <option value="/contact|Contact">Contact (/contact)</option>
                     </select>
                   </div>

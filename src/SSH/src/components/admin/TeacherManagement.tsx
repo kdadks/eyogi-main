@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader } from '../ui/Card'
 import { Badge } from '../ui/Badge'
 import toast from 'react-hot-toast'
 import BulkCourseAssignmentModal from './BulkCourseAssignmentModal'
+import TeacherApprovalQueue from './TeacherApprovalQueue'
 
 type Profile = Database['public']['Tables']['profiles']['Row']
 
@@ -35,15 +36,24 @@ interface TeacherWithStats {
   assignedCourses?: Course[]
 }
 
-export default function TeacherManagement() {
+export default function TeacherManagement({
+  initialTab = 'directory',
+}: {
+  initialTab?: 'directory' | 'approvals'
+}) {
   const [teachers, setTeachers] = useState<TeacherWithStats[]>([])
   const [filteredTeachers, setFilteredTeachers] = useState<TeacherWithStats[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [complianceFilter, setComplianceFilter] = useState<'all' | 'compliant' | 'pending'>('all')
+  const [activeTab, setActiveTab] = useState<'directory' | 'approvals'>(initialTab)
   const [selectedTeachers, setSelectedTeachers] = useState<Set<string>>(new Set())
   const [showAssignmentModal, setShowAssignmentModal] = useState(false)
   const { refreshKey } = useRefresh()
+
+  useEffect(() => {
+    setActiveTab(initialTab)
+  }, [initialTab])
 
   useEffect(() => {
     loadTeachers()
@@ -242,6 +252,35 @@ export default function TeacherManagement() {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center gap-2 border-b border-gray-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('directory')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            activeTab === 'directory'
+              ? 'bg-orange-600 text-white'
+              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          }`}
+        >
+          Teachers Directory
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('approvals')}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+            activeTab === 'approvals'
+              ? 'bg-orange-600 text-white'
+              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          }`}
+        >
+          Approvals, NDAs &amp; Compliance
+        </button>
+      </div>
+
+      {activeTab === 'approvals' ? (
+        <TeacherApprovalQueue onChanged={loadTeachers} />
+      ) : (
+        <>
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <Card>
@@ -461,6 +500,12 @@ export default function TeacherManagement() {
                               View Details
                             </Link>
                             <Link
+                              to={`/admin/teachers/${teacher.id}#signed-documents`}
+                              className="text-emerald-700 hover:text-emerald-900"
+                            >
+                              Signed Docs
+                            </Link>
+                            <Link
                               to={`/admin/availability?teacherId=${teacher.id}`}
                               className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-900"
                               title={`Manage availability for ${teacher.full_name || teacher.email}`}
@@ -496,6 +541,8 @@ export default function TeacherManagement() {
             loadTeachers()
           }}
         />
+      )}
+        </>
       )}
     </div>
   )

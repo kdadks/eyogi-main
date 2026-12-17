@@ -1,135 +1,208 @@
 # Payload, Neon, UploadThing Removal & SSH Root Migration Plan
 
-## Status and scope
+> **Document Status:** Stage A of Two-Stage Consolidation Plan (Planning Only — No Code Moves Yet)  
+> **Execution Order:** **Execute Stage A (`Payload-Neon-Removal-and-SSH-Root-Migration-Plan.md`) FIRST**, followed immediately by **Stage B ([Vite-to-NextJS-Root-Migration-PRD.md](file:///Users/kumarprashant/Documents/App_dir/eyogi-main/Vite-to-NextJS-Root-Migration-PRD.md))**  
+> **Updated:** December 16, 2026  
+> **Repository Baseline:** Dual-project repo (`eyogi` Next.js 15 / Payload 3.92 / Neon at root + `src/SSH` Vite 7 / React 18 / Supabase LMS & CMS)  
+> **End-of-Stage-A State:** Zero PayloadCMS, zero Neon (`DATABASE_URI`), zero UploadThing; all public website content & media migrated to Supabase + served cleanly via SSH/Supabase while root Next.js retains only lightweight server `/api/*` handlers and temporarily rewrites `/` -> `/ssh-app/index.html` (`public/ssh-app/`) until Stage B converts `src/SSH` into native Next.js App Router and deletes `src/SSH/`.  
+> **Final Target State (Post-Stage-B):** Single root-level **Next.js App Router** application serving SSH University + unified eYogi public website at `/`, backed exclusively by **Supabase**, with zero `src/SSH/` or `public/ssh-app/` directory.
 
-- **Status:** Planning only; no implementation has started.
-- **This task:** Update this plan only. Do not move or edit application code, dependencies, lockfiles, data, generated assets, or deployment configuration; do not delete anything.
-- **Confirmed target:** The SSH University application becomes the sole root-level application. Its code is relocated from `src/SSH/` into the repository's root application structure; the final project must not contain a `src/SSH/` application folder.
-- **Framework target:** Transform the SSH application from Vite/React Router into the existing root Next.js application. The framework and interface may change, but no SSH feature, workflow, permission, or functionality may be removed or behaviorally regressed.
-- **Content target:** All public eYogi website pages are recreated/migrated into the SSH app's admin-managed CMS, persisted in Supabase, and rendered by the root-level application.
-- **Storage target:** All media currently stored in or referenced through UploadThing—including media associated with Payload content—is migrated to Supabase Storage and remains accessible through the SSH app.
-- **Retirement target:** Remove PayloadCMS and the Neon database architecture completely after data/content cutover and validation. This includes runtime integrations and package/configuration dependencies, not merely hiding the admin route.
-- **Preservation target:** Preserve SSH University functionality, records, auth, RLS, and admin/LMS behavior during relocation. Reorganizing its files and adapting its root mount/integrations are in scope for a later implementation, but no such changes happen in this planning task.
+---
 
-## Important decisions required before implementation
+## 1. Status, Scope, and Non-Negotiables
 
-1. **Define the Next.js route/component mapping and compatibility baseline.** The existing root is Next.js/React 19 while SSH is Vite/React 18 with React Router. Choose the supported versions and compatible UI/PDF/editor dependencies, then map every SSH route and stateful workflow into Next.js App Router without changing behavior. Do not blindly merge dependency trees or expose service-role keys in browser code.
-2. **Define the Supabase public-page CMS schema and rendering contract.** Confirm the page model, editable sections/blocks, navigation, media references, publishing workflow, slugs, metadata/SEO, and route fallback behavior before migrating content. Existing Phase 2 documents are starting references, not proof that the schema or current CMS editor already supports every Payload feature.
-3. **Define media migration and URL compatibility.** Confirm the UploadThing account/export method, Supabase Storage bucket(s), size/type limits, public/private access rules, stable URL strategy, and how existing page content and database rows will be updated. Do not remove source files or old objects until parity and rollback criteria pass.
-4. **Define the final root Next.js deployment layout.** The app source must no longer live under `src/SSH/`; map SSH pages/components/APIs into root Next.js conventions, remove the nested Vite build-and-copy pipeline after parity, and define treatment of generated `public/ssh-app/` assets and old `/ssh-app/*` URLs.
+- **This planning milestone:** Updates this plan and produces the companion migration PRD; it does **not** move or edit application source files, dependencies, lockfiles, databases, or deployment configuration yet.
+- **Confirmed root consolidation target:** The SSH University application becomes the sole root-level Next.js application (`src/app/`, `src/components/`, `src/lib/`, `src/contexts/`, `src/hooks/`, `src/types/`, `public/`). After migration and parity verification, `src/SSH/` and generated `public/ssh-app/` are retired.
+- **Strict Visual & Functional Preservation Rule:** Converting SSH from Vite/React Router to Next.js App Router MUST preserve **100% of existing SSH functionality AND 100% of SSH-App's visual look and feel** (colors, sunrise hero, `GlossyHeader`, `RollingText` ticker, `PortalPillNav`, `AdminSidebar`, typography, card hovers, modal z-indices, responsive breakpoints, PDF branding, and split-pane LMS Reader), unless explicitly advised otherwise by the user. (Full UI/UX specifications live in [Vite-to-NextJS-Root-Migration-PRD.md](file:///Users/kumarprashant/Documents/App_dir/eyogi-main/Vite-to-NextJS-Root-Migration-PRD.md).)
+- **Public website & media preservation:** Every active public eYogi page currently powered by Payload/Neon is migrated into SSH's Supabase-backed CMS (`page_settings`, `pages`, `menu_items`, `social_media_links`, plus missing CMS tables for Blogs, FAQs, Forms, Membership, Public Donations, Redirects, and Search). All UploadThing media objects are migrated to Supabase Storage buckets before UploadThing removal.
+- **All Phase 2 SSH SQLs verified in Supabase:** All Phase 2 Supabase SQL migrations (`phase2_02_user_roles.sql`, `phase2_modules_4_6_7.sql`, `phase2_modules_8_9_11_12.sql`, `phase2_modules_3_5_10_finance.sql`, plus `20261204`, `20261209`, `20261211` RLS scripts) have already been executed cleanly in Supabase and form the authoritative DB foundation.
 
-## Current architecture found
+---
 
-- The repository root is currently a Next.js 15/React 19 site integrated with PayloadCMS and a PostgreSQL adapter. The SSH University LMS/CMS is a separate Vite/React 18 application under `src/SSH/`, backed by Supabase. The target is to bring SSH into the root Next.js application, not to retain Vite as the production framework.
-- Root `yarn build` currently builds Next.js, builds SSH, then copies the SSH output from `src/SSH/dist/` into `public/ssh-app/`. `next.config.js` provides Payload integration, `/ssh-app` rewrites, and UploadThing image host allowlists.
-- SSH Vite assets and React Router currently use the `/ssh-app/` base. Converting to Next.js App Router and serving from `/` requires an intentional route/component migration; preserve deep links, auth state, and legacy URLs as part of that cutover.
-- The existing SSH custom CMS already manages some public content through Supabase. The migration must extend/verify it so every retained public website page is admin-authored, persisted in Supabase, and rendered by the root-level app.
-- Root Next.js API routes already support SSH workflows (including `/api/ssh/*`), while root email/reset-password code contains SSH URLs. Preserve/reorganize these routes as part of the unified Next.js app; do not drop essential APIs while removing Payload routes.
-- Existing Phase 2 documents describe Payload/Neon retirement and Supabase CMS work but retain Next.js public pages at `/` and SSH under `/ssh-app`. Reconcile them with the confirmed single-root SSH app target.
+## 2. Verified Current Architecture & Coupling Inventory
 
-## Dependency and integration inventory
+A full repository audit identified the exact files, versions, routes, APIs, tables, styles, and build steps across both sub-projects:
 
-### Payload and Neon/Postgres coupling
+### 2.1 Dual-Project Runtime & Manifest Comparison
 
-- **Root manifests/build tooling:** `package.json`, `yarn.lock`, and `package-lock.json` include Payload packages and Payload CLI scripts. The root build and `next.config.js` are coupled to the current integration; the app-root consolidation must also resolve the current separate root/SSH package-manager and React-version setup.
-- **Payload runtime/config/schema:** `src/payload.config.ts`, `src/payload-types.ts`, `src/utilities/ensureSchema.ts`, `src/app/(payload)/`, and `src/app/api/migrate-schema/`.
-- **CMS models and hooks:** `src/collections/`, `src/globals/`, `src/plugins/`, `src/access/`, `src/fields/`, `src/Header/`, `src/Footer/`, `src/heros/`, `src/search/`, and the CMS-specific hooks/utilities under `src/hooks/` and `src/utilities/`.
-- **CMS-dependent public rendering:** Pages under `src/app/(frontend)/` for dynamic slugs, About, Author, Donation, FAQ, Forms, Hinduism/posts, Membership, Privacy Policy, Search, sitemaps, and preview; plus blocks, rich text, media, author/card, redirect, and admin-bar components that import Payload types or query Payload.
-- **Other coupled routes/features:** `src/app/api/cleanup/broken-references/`, `src/app/api/uploadthing/`, Payload GraphQL/REST routes, preview/exit-preview behavior, and Payload-specific generated import maps.
-- **Database configuration:** `@payloadcms/db-postgres`, Payload's `DATABASE_URI` connection, Neon-specific configuration/docs, and schema self-healing for the Payload media table. The repository also has a Supabase RLS migration utility (`scripts/migrate-supabase-rls.mjs`) using `DATABASE_URL`/`pg`; retain generic PostgreSQL tooling only where still required for Supabase operations.
-- **Existing migration target:** Phase 2 references Supabase tables such as `page_settings`, `dynamic_menus`, `blog_posts`, `faqs`, and `media_library`, alongside SSH admin content tooling. Verify the deployed schema and complete collection/feature coverage before relying on these docs.
+| Dimension | Root Project (`/` — `eyogi`) | Nested Project (`src/SSH/` — `eyogi-gurukul`) | Migration Action |
+| :--- | :--- | :--- | :--- |
+| **Framework** | Next.js `15.5.28` (App Router, `output: 'standalone'`) | Vite `7.3.7` SPA + `express` (`server.mjs`) | Standardize on root Next.js `15.5.x` App Router |
+| **React / DOM** | `react` `^19.0.0`, `react-dom` `^19.0.0` | `react` `^18.3.1`, `react-dom` `^18.3.1` | Validate/adapt React 18 libraries for React 19 (or pin React version deliberately; see §3.1) |
+| **Routing** | Next.js File-System App Router | `react-router-dom` `^7.18.4` (`66` files import it; `basename="/ssh-app"`) | Convert `src/SSH/src/App.tsx` routes to Next.js `src/app/**/page.tsx` + layouts + `next/navigation` |
+| **Styling Engine** | Tailwind CSS `^3.4.3` + `tailwindcss-animate`, `@tailwindcss/typography`, `tailwind-scrollbar` (`tailwind.config.mjs` explicitly excludes `!./src/SSH/**/*`) | Tailwind CSS `^4.1.12` + `@tailwindcss/postcss` `^4.1.13` (`@import "tailwindcss";` + 1,130-line `src/SSH/src/index.css`) | Adopt SSH Tailwind v4 CSS tokens & animations seamlessly in root Next.js so zero SSH visual fidelity is lost |
+| **Fonts** | `geist`, Google Font `Great Vibes`, `Anta` | System / `League Spartan` (`src/SSH/index.html`) | Load `League Spartan` via `next/font/google` in root Next.js layout |
+| **Database** | Neon Postgres via `@payloadcms/db-postgres` (`DATABASE_URI`) + `@supabase/supabase-js` `^2.57.4` (`src/app/api/ssh/*`) | Supabase (`@supabase/supabase-js` `^2.57.4`, client PKCE + custom `/api/ssh/*` routes) | Remove `@payloadcms/db-postgres` & `DATABASE_URI`; keep `pg` ONLY if `scripts/migrate-supabase-rls.mjs` remains active |
+| **Rich Text Editor** | `@payloadcms/richtext-lexical` | `react-quill` `^2.0.0` + `quill` `2.0.2` via `SafeReactQuill.tsx` | **Critical React 19 Blocker**: `react-quill@2.0.0` uses removed `ReactDOM.findDOMNode`; replace/upgrade (e.g. `@tiptap/react` or `react-quill-new`) preserving `.ql-editor` typography |
+| **Validation** | `zod` `^4.6.7` + `@hookform/resolvers` `^3.10.0` | `zod` `^4.6.7` + `@hookform/resolvers` `^5.9.2` (tested in `WebsiteAuthContext.test.tsx`) | Align root to `@hookform/resolvers` `^5.9.2` so Zod v4 resolver behavior never regresses |
+| **Head / SEO** | Next.js Metadata API (`generateMetadata`) | `react-helmet-async` `^2.0.5` (`1` file / `SEOHead.tsx`) | Remove `react-helmet-async` (peer conflict with React 19); use Next.js Metadata API + client JSON-LD `<script type="application/ld+json">` |
+| **Build Pipeline** | `yarn build` runs `next build && yarn build:ssh` (`copy-ssh-files.js` copies `src/SSH/dist/` -> `public/ssh-app/`) | `npx vite build` (`vite.config.ts` Node polyfills for `stream`, `buffer`, `util`, `http`, `https`, `url`, `zlib`, `assert`) | Retire `build:ssh`, `copy-ssh-files.js`, `src/SSH/vite.config.ts`, `public/ssh-app/`, and `/ssh-app` rewrites; configure Webpack/Turbopack fallbacks only for client crypto/PDF libs that need them |
 
-### UploadThing coupling and media migration
+### 2.2 PayloadCMS & Neon Coupling Inventory (To Remove in Phase 5)
 
-- Root dependencies include `uploadthing` and `@payloadcms/storage-uploadthing`; Payload media config enables the storage adapter. Root code includes `src/lib/uploadthing.ts` and `src/app/api/uploadthing/` handlers.
-- SSH also has UploadThing dependencies, routes/server middleware, media UI/API callers, and environment declarations. Some SSH helpers already upload to Supabase Storage but retain UploadThing-compatible names. The global removal must replace remaining UploadThing request paths and remove all runtime/dependency references after caller and stored-URL audits.
-- Media scope includes UploadThing objects, Payload Media documents and rich-text/block references, SSH media records and references, and any embedded URLs in page content, email templates, and configuration. Migrate bytes and metadata to Supabase Storage, update references, and verify public/private access and rendering before service shutdown.
-- `next.config.js` permits UploadThing/UTFS image hosts; root and SSH configuration/docs refer to UploadThing credentials. Root and SSH manifests/lockfiles are separate today; consolidate and regenerate the final root lockfile(s) with the selected package manager rather than editing entries by hand.
-- Preserve the Supabase LMS database and existing SSH Storage assets; this migration is about moving UploadThing-backed media and replacing Payload/Neon, not removing Supabase.
+Verified `118` files inside root `src/` reference `@payloadcms`, `payload`, `payload-types`, or `getPayload`:
+1. **Payload Config, Schema & Types**:
+   - `src/payload.config.ts` (`postgresAdapter`, `uploadthingStorage`, collections/globals, `ensureMediaSchema`)
+   - `src/payload-types.ts`
+   - `src/utilities/ensureSchema.ts`
+   - `src/plugins/index.ts` (`form-builder`, `nested-docs`, `redirects`, `search`, `seo`)
+   - `src/access/*`, `src/fields/*`, `src/hooks/*`, `src/search/*`, `src/utilities/{getDocument,getGlobals,getMeUser,getRedirects,generateMeta,formatAuthors}.ts`
+2. **Payload Admin Panel & Internal APIs**:
+   - `src/app/(payload)/admin/[[...segments]]/{page,not-found}.tsx`, `importMap.js`, `custom.scss`, `layout.tsx`
+   - `src/app/(payload)/api/{[...slug],graphql,graphql-playground}/route.ts`
+   - `src/app/api/migrate-schema/route.ts` (Payload Neon media/tables migration endpoint)
+   - `src/app/api/cleanup/broken-references/route.ts` (queries `payload.find` / Lexical references)
+   - `src/components/AdminBar/*`, `src/components/BeforeDashboard/*`, `src/components/BeforeLogin/*`, `src/components/LivePreviewListener/*`
+3. **Payload Collections & Globals**:
+   - Collections (`src/collections/`): `Pages`, `Posts`, `Media`, `Categories`, `CategoriesFaq`, `Faq`, `Users` (Payload admin users), `Membership`, `FormLinks`
+   - Globals (`src/globals/`): `HeaderMenu`, `FooterMenu`, `AboutUs`, `PrivacyPolicy`, `Donation`
+4. **Payload-Dependent Frontend Routes & Blocks**:
+   - `src/app/(frontend)/`: `page.tsx`, `[slug]/page.tsx`, `about/page.tsx`, `author/[slug]/page.tsx`, `contact/page.tsx`, `donation/page.tsx`, `faq/{page,layout,[slug]/page}.tsx`, `forms/page.tsx`, `hinduism/{page,[slug]/page,page/[pageNumber]/page}.tsx`, `membership/page.tsx`, `privacy-policy/page.tsx`, `search/page.tsx`, `(sitemaps)/{pages-sitemap.xml,posts-sitemap.xml}/route.ts`, `next/{preview,exit-preview}/route.ts`
+   - Coupled UI directories: `src/blocks/*`, `src/heros/*`, `src/Header/*`, `src/Footer/*`, `src/components/{AboutUs,Blogs,Card,CollectionArchive,Faq,Hero,Link,MainCard,Media,Membership,PageRange,Pagination,PayloadRedirects,RichText,SlideIn,SlideInSection,WhatWeOffer}/*`
 
-### SSH integration to relocate and preserve
+### 2.3 UploadThing Inventory (Audited Callers vs. Already-Supabase Paths)
 
-- Relocate the SSH app source, configuration, migration tooling, scripts, assets, and tests from `src/SSH/` into a root-level structure. Update imports, scripts, build output, CI/deployment paths, and developer instructions so no runtime/build workflow depends on `src/SSH/`.
-- Preserve SSH's Supabase client, LMS migrations/RLS, auth, roles, routes, admin modules, and data. Consolidate dependencies only after resolving React 18/19 compatibility; do not blindly merge manifests or run root npm installs.
-- Replace UploadThing storage operations with the existing or improved Supabase Storage implementation, including upload, delete, watermarked media, and administrative media management. Migrate legacy objects and references before removing old UploadThing code.
-- `public/ssh-app/` is generated output today. The new build should emit/serve the root app using the agreed deployment layout; never hand-edit generated output.
+Important verified finding: **`src/SSH` upload UI already writes to Supabase Storage (`media` bucket)** inside [storage-client.ts](file:///Users/kumarprashant/Documents/App_dir/eyogi-main/src/SSH/src/lib/storage-client.ts) (`uploadFilesToStorage`, exported under a compatibility alias `uploadFilesToUploadThing`). Genuine UploadThing couplings are isolated to:
+1. **Root Next.js / Payload**:
+   - `package.json`: `uploadthing`, `@payloadcms/storage-uploadthing`
+   - `src/payload.config.ts`: `uploadthingStorage({ collections: { media: true }, ... })`
+   - `src/lib/uploadthing.ts`: `ourFileRouter` (`UploadThing`)
+   - `src/app/api/uploadthing/route.ts` and `src/app/api/uploadthing/config/route.ts`
+   - `next.config.js`: `uploadthing.com`, `*.uploadthing.com`, `utfs.io`, `*.utfs.io` remotePatterns
+   - `src/components/Media/ImageMedia/index.tsx` and `src/utilities/ensureSchema.ts`
+2. **Legacy / Express-side UploadThing code inside `src/SSH/`**:
+   - `src/SSH/package.json`: `uploadthing`, `@uploadthing/react`
+   - `src/SSH/server.mjs` (`UTApi` + `/api/uploadthing` Express routes + `vite` dev proxy)
+   - `src/SSH/src/pages/api/uploadthing.ts`, `src/SSH/src/server/uploadthing.ts`, `src/SSH/src/server/api-handler.ts`
+   - `src/SSH/src/lib/uploadthing.ts`, `src/SSH/src/lib/upload.ts`, `src/SSH/src/lib/cachedApiExamples-uploadthing.ts`
+   - Alias/config names in `src/SSH/src/lib/storage-client.ts` (`uploadFilesToUploadThing`, `deleteFromUploadThing`, `uploadWatermarkedFilesToUploadThing`, `uploadthingConfig`) called by `MediaSelector.tsx`, `MediaManagement.tsx`, `TeacherDetailView.tsx`, and `media.ts`.
+3. **Media URL audit required before deletion:** Stored rows in Payload `media` (`utfs.io` / `uploadthing.com` URLs) and any matching `media_files` / `page_settings` / CMS rich text URLs MUST be downloaded, uploaded into Supabase Storage (`media` bucket), and URL-rewritten before retiring UploadThing credentials (`UPLOADTHING_TOKEN`, `UPLOADTHING_SECRET`, `VITE_UPLOADTHING_*`).
 
-### Documentation and repository metadata to reconcile during implementation
+### 2.4 Surviving Server APIs & Hidden Express Routes (Must Be Preserved / Ported)
 
-Audit and update stale Payload/Neon/UploadThing architecture or setup references in `README.md`, `Architecture.md`, `memory.md`, `Test.md`, `Agents.Md`, `Phase 2 Design.md`, `Phase 2 Implementation Plan.md`, `Phase 2 PRD.md`, and the public agent guidance files. Clearly distinguish root CMS storage from SSH LMS/Supabase storage. Update environment-variable/setup guidance and test checklists only after the actual target behavior is agreed and implemented.
+Do **not** delete these when removing Payload:
+- **Existing Next.js Root API Routes for SSH & Email (`src/app/api/`):**
+  - `/api/ssh/auth/login` (`src/app/api/ssh/auth/login/route.ts`)
+  - `/api/ssh/auth/permissions` (`src/app/api/ssh/auth/permissions/route.ts`)
+  - `/api/ssh/permissions/flags` (`src/app/api/ssh/permissions/flags/route.ts`)
+  - `/api/ssh/public-stats` (`src/app/api/ssh/public-stats/route.ts`)
+  - `/api/admin/send-email` (`src/app/api/admin/send-email/route.ts`)
+  - `/api/auth/{register,welcome,reset-password,password-reset-confirmation}`
+  - `/api/certificate-issued`, `/api/enrollments/confirm`, `/api/send`, `/api/test-email`
+- **Express / Legacy Pages-API Routes Currently Inside `src/SSH/` (Missing at Root — Must Port to App Router):**
+  - `POST /api/watermark/preview` (`src/SSH/server.mjs` using `sharp`) — actively called by `src/SSH/src/hooks/useWatermark.ts` and `src/SSH/src/lib/api/media.ts`! Must become `src/app/api/watermark/preview/route.ts` (and `/api/watermark/batch` if used). Note: replace hardcoded `https://www.eyogigurukul.com/api/watermark/preview` fallback with relative `/api/watermark/preview` (same origin in unified Next.js!).
+  - `/api/admin/storage-audit` & `/api/admin/storage-cleanup` (`src/SSH/src/pages/api/admin/storage-*.ts`) — convert from Next Pages API handler format to Next.js App Router `route.ts` **and add mandatory Supabase Bearer token + Super Admin/Admin role verification** (fixing existing `TODO` auth gaps!).
+- **Hardcoded `src/SSH/.env` Fallback in Root APIs:** Notice `/api/ssh/*` routes currently call `loadSshEnvFallback()` reading `src/SSH/.env`. When removing `src/SSH/`, consolidate those env vars (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`, etc.) into root `.env` / `.env.local` / Vercel env settings and remove the `src/SSH/.env` read dependency cleanly.
 
-## Recommended implementation sequence
+### 2.5 Public Website & CMS Parity Gap (Payload Collections vs. SSH Supabase CMS)
 
-### Phase 0 — Agree the consolidated runtime and route contract
+Current SSH CMS (`src/SSH/src/components/admin/ContentManagement.tsx` and API modules) ALREADY covers via Supabase:
+- Dynamic Menus (`menu_items`), Social Media (`social_media_links`), Generic CMS Pages (`pages` / `LegalPageDisplay.tsx` at `/legal/:slug`), Home & About & Contact Settings (`page_settings`, `about_page_cms`, `contact_page_cms`), Media (`media_files`), Courses/Gurukuls (`courses`, `gurukuls`), Public Gurus (`gurus`), Live Schedule (`public_course_schedule_view`), and Public Policies (`policies_sops`).
 
-1. Use the existing root Next.js application as the unified framework and serve the SSH University experience at `/`; do not keep the old `/ssh-app/` mount as the primary route.
-2. Preserve every SSH LMS, authentication, admin, and public feature and its behavior while converting routing/components to Next.js. Recreate/migrate all public eYogi website routes as CMS-managed pages in the SSH app rather than simply dropping those pages.
-3. Keep existing secure Next.js API routes that support SSH, and port any SSH-only server behavior into appropriate Next.js route handlers or server actions. Keep privileged Supabase keys server-side.
-4. Define the final root directory layout, package manager, supported React/dependency versions, Next.js build/deploy pipeline, route map, and compatibility redirects before moving code. Do not blindly merge the current React 19 and React 18 dependency trees.
+Payload features **not yet represented in SSH's Supabase CMS / Public UI** (must be designed & added during Phase 2 before cutting over `/` from Payload):
+1. **Wisdom Hub / Blog & Authors** (`Posts`, `Categories`, `Users` -> `/hinduism`, `/hinduism/[slug]`, `/hinduism/page/[pageNumber]`, `/author/[slug]`)
+2. **FAQs** (`Faq`, `CategoriesFaq` -> `/faq`, `/faq/[slug]`)
+3. **Public Membership Application & Dynamic Forms** (`Membership`, `FormLinks`, `form-builder` -> `/membership`, `/forms`)
+4. **Public Donation Checkout & Automated Receipts** (`Donation` global / Module 2 -> `/donation`, Stripe/SumUp checkout + webhook + PDF receipt reusing `receiptGenerator.ts` / `receipts` bucket)
+5. **URL Redirects, Site Search & Dynamic XML Sitemaps** (`redirects`, `/search`, `/sitemap.xml`, `/pages-sitemap.xml`, `/posts-sitemap.xml`)
+6. **eYogi Main Home / About / Mission Public Parity** (deciding per page whether the migrated public site preserves Payload's `/`, `/about`, etc. look via CMS blocks or SSH's existing CMS pages — note: user explicitly mandates preserving all **SSH-App look and feel** during the Vite-to-Next.js migration!).
 
-### Phase 1 — Inventory and protect the existing data and behavior
+### 2.6 Hardcoded `/ssh-app` Paths & Vite-Only Construct Audit
 
-1. Enumerate all Payload collections/globals and records, including relationships, rich text, page blocks, authors, menus, forms, FAQs, memberships, privacy content, donations, redirects, and media metadata.
-2. Inspect live Neon and Supabase schemas and RLS policies read-only. Map every retained Payload feature to a Supabase model and an SSH CMS/admin workflow; identify missing schema, editor, permission, and renderer capabilities.
-3. Inventory every UploadThing object and reference across Payload media documents, public content, SSH media records, storage helper callers, email templates, and configuration. Record file keys, MIME types, sizes, metadata, URL use, and access expectations.
-4. Inventory all routes and APIs currently owned by Next.js. Separate Payload routes from SSH-required auth, permissions, stats, email, password-reset, and other server operations; assign each surviving endpoint to the chosen server runtime.
-5. Capture backups, counts, baseline builds/tests, route behavior, deployed environment requirements, and a rollback plan. Do not expose secrets in reports or logs.
+- **`basename="/ssh-app"` (`src/SSH/src/main.tsx` line 94)** & Vite `base: '/ssh-app/'` (`vite.config.ts` line 11) -> Root Next.js serves at `/`; add Next.js `redirects()` from `/ssh-app/:path*` to `/:path*` (301/308 permanent redirects after cutover) so old bookmarks and emails continue working!
+- **`30` files containing `/ssh-app` (`src/SSH/src/`):**
+  - Static images: `/ssh-app/Images/SSH_Logo.png`, `/ssh-app/Images/Logo.png`, `/ssh-app/Images/itwala.png` (and `/Images/...` refs in `index.html`) -> relocate `src/SSH/public/Images/*` and favicons to root `public/` (`/Images/*`) and rewrite paths.
+  - Email templates (`parent-child-email.ts`, `enrollment-email.ts`, `activation-email.ts`, root `emailService.ts`, `graphEmailService.ts`): update `https://eyogigurukul.com/ssh-app/...` CTA URLs and logo `<img>` URLs to `/Images/SSH_Logo.png` and root `/dashboard` / `/` routes.
+  - `CompleteCertificateEditor.tsx` line 21: `pdfjsLib.GlobalWorkerOptions.workerSrc = '/ssh-app/assets/pdf.worker.min.mjs'` -> standardize worker URL (matching `SecureMaterialViewer.tsx` CDN or copied static `/pdf.worker.min.mjs` under `public/`).
+  - `AuthContext.tsx` (`window.location.href = '/ssh-app'`), `WebsiteAuthContext.tsx` (`/ssh-app/`, `/ssh-app/login`), `GlossyHeader.tsx` (`replace(/^\/ssh-app/, '')`), `ContentManagement.tsx`, `EnterpriseDocumentLibrary.tsx`, `PolicyManagement.tsx`, `GuruManagement.tsx`, `ReceiptTemplateEditorModal.tsx` -> clean to root `/...` paths.
+- **`import.meta.env` (`14` files in `src/SSH/src/`):**
+  - Must migrate all `VITE_*` client env references (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_ENCRYPTION_KEY`, `VITE_WHATSAPP_NUMBER`, `VITE_STRIPE_PUBLISHABLE_KEY`, `VITE_GA_MEASUREMENT_ID`, `VITE_ENABLE_*`, `VITE_CACHE_*`, `VITE_APP_URL`, etc.) to `NEXT_PUBLIC_*` (keeping fallback support in `encryption.ts` and `config.ts` during transition), and convert `import.meta.env.DEV` / `import.meta.env.PROD` to `process.env.NODE_ENV === 'development'` / `'production'`.
+  - **CRITICAL Encryption Key Warning (`encryption.ts`):** `VITE_ENCRYPTION_KEY` -> `NEXT_PUBLIC_ENCRYPTION_KEY` MUST keep the exact same AES secret value in `.env` / Vercel, otherwise previously encrypted PII fields (`U2FsdGVkX1...`) in `profiles` cannot decrypt!
 
-### Phase 2 — Build the Supabase CMS, page renderer, and storage destination
+---
 
-1. Review and apply versioned Supabase migrations for a complete public-content CMS schema, with RLS and admin permissions. Keep website content logically organized alongside (not mixed into) LMS records.
-2. Implement/verify admin authoring for every retained public page and reusable content type. Define page slugs, navigation, editable blocks/components, draft/published state, metadata/SEO, redirects, and validation.
-3. Implement/verify the public renderer in the root SSH app so it loads published page definitions/content from Supabase, handles static SSH routes and CMS page routes without collisions, returns suitable not-found behavior, and generates SEO metadata/sitemaps.
-4. Provision the Supabase Storage bucket(s), policies, file limits, and stable URL strategy for all migrated UploadThing media. Preserve private access for non-public files; never make sensitive LMS files public merely to simplify migration.
-5. Build an idempotent dry-run migration for Payload data and media. Include per-table/file counts, relationship and URL checks, failed-record reports, retry behavior, and backup/restore instructions.
-6. Validate CMS authoring, publishing, page rendering, storage upload/read/delete, and RLS using test content before production cutover. Keep Neon and UploadThing sources intact during validation.
+## 3. Critical Decisions & Compatibility Resolution Before Coding
 
-### Phase 3 — Transform SSH from Vite to root Next.js
+1. **Package Manager & React Version Strategy:**
+   - Standardize exclusively on root **`yarn`** (retire `src/SSH/package-lock.json` and `npm install` in `build:ssh`).
+   - Replace `react-quill@2.0.0` (which relies on `ReactDOM.findDOMNode`, removed in React 19) inside `SafeReactQuill.tsx` (and `RichTextEditor.tsx` / `PolicyManagement.tsx` / `LegalDocumentBuilder.tsx` / `CourseMaterialManagement.tsx`) with a React 19-compatible WYSIWYG adapter (`react-quill-new` or TipTap) while preserving `.ql-editor` classes and Quill snow styling.
+   - Replace `react-helmet-async` (`SEOHead.tsx`) with Next.js `generateMetadata` + client `<script type="application/ld+json">` so there is no React 19 peer dependency clash.
+   - Verify `@react-pdf/renderer`, `pdfjs-dist@5.x`, `jspdf@4.x`, `html2canvas`, `@headlessui/react`, `@heroicons/react`, `recharts`, `lucide-react`, `framer-motion`, `sonner`, `react-hot-toast`, `zustand`, `@tanstack/react-query`, and `@hookform/resolvers@^5.9.2` + `zod@^4.6.7` in Next.js 15 / React 19 client boundaries.
+2. **Tailwind CSS v4 Coexistence / Cutover:**
+   - SSH-App relies heavily on Tailwind v4 utilities (`@import "tailwindcss";`) and 1,130 lines of custom CSS (`sunrise-bg`, `glossy-header`, `rolling-text-container`, `btn-glow`, `.ql-editor` fixes, mobile select/touch rules). During root consolidation, unify root styling onto Tailwind v4 (`@tailwindcss/postcss`) importing SSH's CSS tokens and custom classes verbatim after removing Payload's Bootstrap/Lexical/shadcn overrides that could alter SSH spacing or colors.
+3. **Browser-Only Modules & SSR Guardrails:**
+   - `pdfjs-dist` (`DOMMatrix`), `jspdf`, `html2canvas`, `react-quill`, and `localStorage`/`window` consumers MUST be isolated inside `'use client'` modules and loaded lazily/dynamically (`dynamic(() => import(...), { ssr: false })` or inside `useEffect`) so Next.js Server Component pre-rendering / SSR never throws `window is not defined` or `DOMMatrix is not defined`.
+4. **Security Boundaries:**
+   - Never expose `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` via `NEXT_PUBLIC_*`.
+   - Maintain `/api/ssh/auth/login`, `/api/ssh/auth/permissions`, `/api/ssh/permissions/flags`, `/api/ssh/public-stats`, `/api/admin/send-email`, `/api/watermark/preview`, and `/api/admin/storage-*` as server-only Next.js Route Handlers with Zod validation and auth checks.
+   - Preserve PII encryption (`encryption.ts`) for student/parent data and keep private Supabase Storage buckets (`documents-secure`, `certificates`, `receipts`) signed/authenticated.
 
-1. Move SSH application source, tests, assets, Supabase migrations, scripts, and maintenance tooling out of `src/SSH/` into the root Next.js structure (for example, route segments, components, libraries, and root migrations/scripts). Preserve history where possible.
-2. Translate React Router routes into Next.js App Router routes and layouts. Preserve route names where practical and migrate guards, nested dashboards, query parameters, modals/deep links, browser history expectations, and not-found behavior.
-3. Convert client-only SSH contexts and interactive workflows into suitable Next.js client components/providers while keeping Supabase auth/session behavior, role permissions, and state transitions unchanged. Keep server secrets and privileged operations out of client bundles.
-4. Validate every existing SSH feature against a route-by-route and workflow-by-workflow parity matrix. The interface may be redesigned, but student, parent, teacher, admin, CMS, media, finance, schedule, quiz, and compliance functionality must remain available and behave equivalently.
-5. Resolve package-manager and React-version conflicts deliberately. Check compatibility of rich text editors, PDF generation, UI libraries, tests, and build tools; replace an incompatible dependency only with a behaviorally equivalent solution and regression coverage.
-6. Preserve/reorganize existing root Next.js APIs for SSH auth, permissions, public stats, email, password reset, and other required flows. Port any SSH Express-only behavior into Next.js route handlers or another explicitly approved server-side integration.
-7. Replace the nested Vite build-and-copy workflow with the root Next.js build/deploy pipeline. Update routing and deployment for `/`, CMS-managed public slugs, SSH routes/admin routes, APIs, and legacy `/ssh-app/*` redirects. Verify direct navigation, refresh, assets, auth callbacks, and browser history.
-8. Confirm no application/build/test/deployment reference to `src/SSH/` remains. Retire the obsolete directory and generated `public/ssh-app/` output only after feature parity and production checks pass.
+---
 
-### Phase 4 — Migrate public content and UploadThing media
+## 4. Stage A Implementation Plan (Executed BEFORE Stage B: Vite -> Next.js Migration)
 
-1. Migrate Payload documents and relationships into the approved Supabase CMS schema. Convert rich text and block structures into the supported page schema; preserve slugs, published status, SEO data, and redirects.
-2. Transfer every UploadThing media object into the appropriate Supabase Storage bucket. Verify bytes/checksums where available, object paths, MIME type, metadata, public/private policy, and successful retrieval.
-3. Rewrite media references in migrated page content, media records, menus, and other retained data to Supabase Storage URLs/paths. Keep a mapping from old URLs/file keys to new objects and retain a compatibility strategy during rollout.
-4. Compare source and destination counts, relationships, page render output, and media availability. Fix mismatches and rerun the idempotent migration until the acceptance thresholds are met.
-5. Cut the public website pages over so `/` and public routes are rendered by the root SSH app from published Supabase CMS content. Verify admin edits appear on the public site through the agreed cache/revalidation behavior.
+> **Why Stage A runs BEFORE Stage B (`Vite-to-NextJS-Root-Migration-PRD.md`):**
+> 1. Removing Payload `3.92`, `withPayload(...)`, `ensureMediaSchema`, `@payloadcms/db-postgres`, Tailwind v3 overrides (`postcss.config.js`, `custom.scss`), and `src/app/(frontend)` first gives Stage B a **clean, Payload-free Next.js 15 slate** with zero Payload build/CSS/React-plugin interference.
+> 2. Building Supabase CMS parity pages (`/hinduism`, `/faq`, `/forms`, `/membership`, `/donation`, `/search`) directly in `src/SSH/` during Stage A prevents double-building throwaway root `(frontend)` React components only to overwrite them during Stage B.
+> 3. Using a lightweight root Next.js rewrite (`/` -> `/ssh-app/index.html`) at the end of Stage A guarantees **zero downtime** between Stage A and Stage B while Neon, Payload, and UploadThing are already completely removed.
 
-### Phase 5 — Remove Payload, Neon, and UploadThing completely
+### Phase A0 — Contract Freeze & Parity Baseline
+1. Confirm the Payload-to-Supabase content & URL mapping (`/`, `/about`, `/hinduism/*`, `/author/*`, `/faq/*`, `/forms`, `/membership`, `/donation`, `/privacy-policy`, `/search`).
+2. Confirm temporary Stage A root routing strategy: keep `/api/*` (`ssh`, `auth`, `admin/send-email`, `send`, etc.) on root Next.js, build remaining public CMS pages inside `src/SSH/`, and point root non-API routes temporarily to `public/ssh-app/index.html` until Stage B converts them to native Next.js App Router pages.
+3. Snapshot baseline counts across all Payload collections, Neon tables, UploadThing files, and SSH Vitest (`16` files, `60` tests).
 
-1. After successful cutover and rollback-window approval, remove Payload admin/API routes, config, schema helpers, collections/plugins/types, dependent components/utilities, aliases, CLI scripts, and imports.
-2. Remove Payload packages and transitive lockfile entries; remove Payload/Neon setup and secrets such as `PAYLOAD_SECRET` and `DATABASE_URI` from application configuration and deployment environments.
-3. Remove Neon adapter/database configuration and retire the Neon instance only after verified backups, content parity, and explicit production sign-off. Retain `pg`/`DATABASE_URL` only if still needed for Supabase administration or migration tooling.
-4. Remove all UploadThing routes, server middleware, client integrations, configuration, credentials, image host allowlists, and dependencies from the consolidated app. Confirm no UploadThing request is still in use.
-5. Keep old Neon records and UploadThing objects recoverable until sign-off and retention requirements are met. Deleting legacy data or files is a later, separately approved retirement action.
+### Phase A1 — Data, Media & Secret Inventory + Backups
+1. Export read-only backup of Neon PostgreSQL (Payload `pages`, `posts`, `media`, `categories`, `faq`, `categories_faq`, `membership`, `form_links`, `users`, `about_us`, `privacy_policy`, `donation`, `header_menu`, `footer_menu`, `redirects`).
+2. Inventory every UploadThing file (`utfs.io` / `uploadthing.com` URLs & keys) across Payload `media`, lexical JSON, SSH `media_files`, `courses`, `gurukuls`, and `page_settings`.
+3. Provision Supabase env vars cleanly at root (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_ENCRYPTION_KEY`, Microsoft Graph / SMTP vars) while keeping `src/SSH/.env` working until Stage B completes.
 
-### Phase 6 — Documentation, verification, and retirement
+### Phase A2 — Supabase CMS Parity & Public Pages (Inside `src/SSH` + Supabase)
+1. Author & apply versioned Supabase SQL migration(s) for Payload-only content types not yet in SSH CMS (`blog_posts`, `blog_categories`, `faqs`, `faq_categories`, `form_links`, `membership_tiers`/`applications`, `redirects`) with RLS and Module 12 permission flags.
+2. **Single Unified Admin Rule (Mandatory):** Extend the **existing** SSH Custom Admin (`src/SSH/src/components/admin/ContentManagement.tsx` at `/admin/content` alongside existing `/admin/media`, `/admin/donations`, `/admin/members`, `/admin/policies`, `/admin/permissions`) for Blog/Wisdom Hub, FAQ, Forms, Membership, Public Donation Checkout, and Redirects authoring. **Never create a second or separate Admin panel** for Stage A; Stage B then carries this exact same `/admin/*` UI directly into root Next.js.
+3. Implement the migrated public routes inside `src/SSH/src/pages/` (`BlogPage`, `FaqPage`, `FormsPage`, `MembershipPage`, `DonationPage`, `SearchPage`) + `App.tsx` so SSH + eYogi public content is 100% self-contained in Supabase before Payload is deleted.
+4. Remove Payload-unused UploadThing wrappers (`src/SSH/src/lib/uploadthing.ts`, `src/SSH/src/lib/upload.ts`, `src/SSH/src/lib/cachedApiExamples-uploadthing.ts`, `src/SSH/src/pages/api/uploadthing.ts`, `src/SSH/src/server/*`, UploadThing handlers in `src/SSH/server.mjs`) and rename/keep `storage-client.ts` strictly on Supabase Storage (`uploadFilesToStorage`).
 
-1. Update `README.md`, `Architecture.md`, `memory.md`, `Test.md`, `Agents.Md`, Phase 2 documents, public agent guidance, environment setup, and deployment documentation to describe one root-level SSH app, its Supabase CMS/storage, and the final server/API runtime.
-2. Run the consolidated root type-check, lint, unit/integration tests, build, and deployment smoke tests. Cover SSH student/parent/teacher/admin workflows, CMS create/edit/publish, public rendering, auth, RLS, APIs, emails/password reset, and media upload/read/delete.
-3. Verify all public routes, sitemap/SEO metadata, redirects from old URLs, browser deep links, CMS cache invalidation, and rollback behavior in a production-like environment.
-4. Search tracked source/config/manifests for active Payload, Neon/`DATABASE_URI`, UploadThing, and `src/SSH/` references. Resolve active references; historical migration notes may document the retirement but must not imply the old architecture is still operational.
-5. Retire Neon and remove legacy records/objects only after explicit approval, tested backups, production parity, and completion of the agreed rollback/retention window.
+### Phase A3 — Payload Data & UploadThing Media Migration + Staging Parity
+1. Run an idempotent migration script transferring all UploadThing assets into Supabase Storage (`media` bucket), recording checksums and old-URL -> new-URL mapping.
+2. Run an idempotent migration script transforming Payload pages, posts, categories, FAQs, forms, memberships, and globals into Supabase CMS tables and rewriting all `utfs.io`/`uploadthing.com` URLs to Supabase Storage URLs.
+3. Verify row counts, image rendering, rich-text blocks, blog/FAQ/donation/form flows, and `public/ssh-app/` build parity before touching production root files.
 
-## Acceptance criteria
+### Phase A4 — Remove Payload, Neon, and UploadThing Completely (Stage A Cutover)
+Only after Phase A3 parity & backup verification pass:
+1. **Replace Root `(frontend)` & `(payload)` Safely With Bridge Rewrites:**
+   - Delete `src/payload.config.ts`, `src/payload-types.ts`, `src/app/(payload)/`, `src/app/(frontend)/`, `src/collections/`, `src/globals/`, `src/plugins/`, `src/access/`, `src/fields/`, `src/search/`, `src/blocks/`, `src/heros/`, `src/Header/`, `src/Footer/`, Payload-coupled `src/components/{AboutUs,AdminBar,BeforeDashboard,BeforeLogin,Blogs,Card,CollectionArchive,Faq,Hero,Link,LivePreviewListener,MainCard,Media,Membership,PageRange,Pagination,PayloadRedirects,RichText,SlideIn,SlideInSection,WhatWeOffer}/`, and Payload utilities (`ensureSchema.ts`, `getDocument.ts`, `getGlobals.ts`, `getMeUser.ts`, `getRedirects.ts`, `generateMeta.ts`, `formatAuthors.ts`).
+   - Delete `src/app/api/uploadthing/`, `src/lib/uploadthing.ts`, `src/app/api/migrate-schema/`, `src/app/api/cleanup/broken-references/`.
+   - **Critical Intermediate `/` Bridge (Until Stage B):** Update `next.config.js` (remove `withPayload(...)`, remove `uploadthing` remotePatterns, keep standalone + `src/app/api/*`) and add root/SSH rewrites (`/`, `/:path((?!api|_next|ssh-app|.*\\..*).*)`, `/ssh-app`, `/ssh-app/:path*`) -> `/ssh-app/index.html` cleanly (plus `vercel.json` matching rewrites) AND retain a minimal `src/app/layout.tsx` / `src/app/not-found.tsx` so `next build` succeeds with zero `(frontend)` Payload files! *(Note: In Stage B, these temporary `/ -> /ssh-app/index.html` rewrites are replaced by native Next.js App Router pages and converted to `/ssh-app/:path*` -> `/:path*` 301 redirects.)*
+2. **Clean Root Manifest & Secrets:**
+   - Remove `@payloadcms/*`, `payload`, `payload-admin-bar`, `uploadthing`, `@uploadthing/react`, `@payloadcms/storage-uploadthing`, `@payloadcms/db-postgres`, and `graphql` from root `package.json`; remove `uploadthing` & `@uploadthing/react` from `src/SSH/package.json`; regenerate lockfiles cleanly.
+   - Remove `PAYLOAD_SECRET`, `DATABASE_URI`, `UPLOADTHING_TOKEN`, `UPLOADTHING_SECRET`, and `VITE_UPLOADTHING_*` from active app configuration and deployment settings (retaining Neon DB backup separately for retention window).
+3. **Verify End of Stage A:**
+   - `grep` confirms zero `@payloadcms`, `DATABASE_URI`, or `uploadthing` references in tracked runtime code.
+   - `yarn build` (`next build && yarn build:ssh`) passes cleanly with zero Neon/Payload env vars, `/` serves live Supabase CMS + SSH app via `public/ssh-app/`, and all `/api/ssh/*`, `/api/auth/*`, `/api/admin/send-email`, and SSH tests pass.
+   - **Stage A Handoff Gate -> Proceed to Stage B ([Vite-to-NextJS-Root-Migration-PRD.md](file:///Users/kumarprashant/Documents/App_dir/eyogi-main/Vite-to-NextJS-Root-Migration-PRD.md))** to eliminate Vite, Express (`server.mjs`), `src/SSH/`, and `public/ssh-app/`, turning the clean Next.js root into full native App Router SSR/client architecture while preserving 100% of SSH-App's look and feel.
 
-- The root-level Next.js application includes the SSH University; no `src/SSH/` folder or Vite build/deployment dependency on that path remains.
-- Every existing SSH University feature and workflow is preserved through the Vite-to-Next.js conversion, verified by targeted parity tests; interface redesign does not remove functionality.
-- All retained public eYogi pages can be authored in the SSH admin CMS, stored in Supabase, and served from the root Next.js application.
-- Supabase is the active CMS/LMS database and media store; all required UploadThing media and references are verified in Supabase Storage before UploadThing is removed.
-- No active application, build, dependency, environment, database, or deployment integration depends on PayloadCMS, Neon, or UploadThing.
-- Required server APIs, auth, RLS, email/password-reset flows, routes, redirects, SEO, and CMS publishing work in the consolidated architecture.
-- Migration counts, relationships, content rendering, media references, route behavior, and rollback procedures are verified before legacy data or services are retired.
-- The current planning task changes this plan document only; implementation moves, edits, and deletions remain future work.
+### Phase A4.5 — Mandatory Zero-Assumption Unused File Validation Before Deletion
+> **Strict Rule for AI Agents:** Never delete any file, folder, image, API route, script, or dependency on assumption alone (e.g., assuming a file in `src/lib/` or `src/components/ui/` was Payload-only when shared by surviving APIs like `/api/auth/*`, `/api/send`, or `/api/admin/send-email`).
+1. **Explicit Reference & Call-Site Audit Before Deleting Any Candidate:**
+   - Check static imports, re-exports, dynamic `import()`, JSX/CSS `src=` / `url()`, Next.js `config`/`redirects`/`rewrites`, `vercel.json`, `package.json` scripts, and email templates (`src/lib/email/*`) across the entire repository.
+   - Verify surviving root files (`src/app/api/ssh/*`, `src/app/api/auth/*`, `src/app/api/admin/send-email`, `src/app/api/certificate-issued`, `src/app/api/enrollments/confirm`, `src/app/api/send`, `src/lib/email/*`, `src/lib/utils.ts`, `scripts/migrate-supabase-rls.mjs`, `public/*` assets used by emails/SSH) have **zero** dependencies on the candidate before queuing it for removal.
+2. **Evidence-Based Quarantine & Immediate Verification:**
+   - Delete only files/packages verified to have **zero** live callers after Phase A3 cutover (`0` matches in `grep` across code, config, tests, scripts, and email templates).
+   - After deleting each batch, immediately run:
+     - `npx tsc --noEmit` (must show 0 missing-module / broken-import errors)
+     - `yarn lint`
+     - `cd src/SSH && npx vitest run` + `node --test scripts/migrate-supabase-rls.test.mjs`
+     - `yarn build` (`next build && yarn build:ssh`) and HTTP smoke checks across `/`, `/ssh-app`, `/api/ssh/public-stats`, `/api/ssh/permissions/flags`, and email endpoints.
+   - If ANY check fails, restore the wrongly deleted file immediately before proceeding.
 
-## Planning-task result
+### Phase A5 — Post-Cutover Backup Retention (Parallel with/After Stage B)
+1. Retain Neon DB and UploadThing snapshots through the agreed rollback window, then decommission both external accounts separately.
 
-This plan reflects the clarified target. No source code, SSH files, generated assets, package manifests, lockfiles, databases, or deployment settings are to be moved, changed, or deleted at this stage.
+---
+
+## 5. Stage A Acceptance Criteria
+
+- Zero active dependencies, routes, configs, or imports for PayloadCMS (`@payloadcms/*`, `payload.config.ts`), Neon (`DATABASE_URI`), or UploadThing (`utfs.io` assets moved to Supabase Storage).
+- Root `next build && yarn build:ssh` succeeds without Neon/Payload env vars; `/` and `/ssh-app/*` render all public eYogi & SSH pages seamlessly from Supabase via the temporary bridge rewrite until Stage B completes.
+- All surviving server APIs (`/api/ssh/*`, `/api/auth/*`, `/api/admin/send-email`, `/api/send`, `/api/enrollments/confirm`, `/api/certificate-issued`) operate normally.
+- Codebase is cleanly prepared for **Stage B ([Vite-to-NextJS-Root-Migration-PRD.md](file:///Users/kumarprashant/Documents/App_dir/eyogi-main/Vite-to-NextJS-Root-Migration-PRD.md))** to relocate `src/SSH/` into root Next.js App Router and retire Vite/Express without touching any Payload/Neon code.

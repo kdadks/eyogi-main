@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { Card, CardContent } from '../ui/Card'
 import { Badge } from '../ui/Badge'
@@ -82,10 +83,12 @@ export default function MediaManagement() {
   })
 
   // Filters
+  const [searchParams] = useSearchParams()
+  const initialCategory = searchParams.get('category') || 'all'
   const [filters, setFilters] = useState<MediaFilters>({
     page: 1,
     limit: 20,
-    category: 'all',
+    category: initialCategory,
     search: '',
   })
 
@@ -145,7 +148,7 @@ export default function MediaManagement() {
 
     try {
       // Upload files to Supabase storage and save metadata to database
-      const results = await uploadFilesToUploadThing(files)
+      await uploadFilesToUploadThing(files)
 
       toast.success(`Successfully uploaded ${files.length} file(s)`)
 
@@ -268,7 +271,7 @@ export default function MediaManagement() {
       {/* Header with stats */}
       <div>
         {stats && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
             <Card>
               <CardContent className="p-4 text-center">
                 <div className="text-2xl font-bold text-gray-900">{stats.total}</div>
@@ -293,6 +296,14 @@ export default function MediaManagement() {
             </Card>
             <Card>
               <CardContent className="p-4 text-center">
+                <div className="text-2xl font-bold text-purple-600">
+                  {stats.by_category.document || 0}
+                </div>
+                <div className="text-sm text-gray-600">Documents</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 text-center">
                 <div className="text-2xl font-bold text-orange-600">
                   {formatFileSize(stats.total_size)}
                 </div>
@@ -311,11 +322,8 @@ export default function MediaManagement() {
               {/* Upload button */}
               <Button
                 onClick={() => setShowUploadDialog(true)}
-                disabled={uploading || (media.length === 0 && !loading)}
+                disabled={uploading}
                 className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
-                title={
-                  media.length === 0 && !loading ? 'Upload disabled - API not implemented' : ''
-                }
               >
                 {uploading ? (
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -324,6 +332,13 @@ export default function MediaManagement() {
                 )}
                 Upload Files
               </Button>
+              <Link
+                to="/admin/documents"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100"
+              >
+                <FileText className="h-4 w-4" />
+                Document Library (Module 5)
+              </Link>
 
               {/* Bulk actions */}
               {selectedFiles.size > 0 && (

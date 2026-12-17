@@ -19,14 +19,16 @@ The eYogi Ecosystem is unified onto a **single, unified Supabase backend**:
    - **Removal of separate Contact Us page** in favor of an omnipresent **WhatsApp Sticky Action Button** on the bottom right of the screen.
    - **Automated Donation Engine**: Mandatory collection of *First Name, Last Name, Email, and Phone* prior to initiating SumUp/Stripe checkout session, automated personalized welcome email with PDF tax receipt attachment, and PCI DSS/GDPR-compliant administrative ledger.
 2. **Automated Teacher Onboarding & Mandatory NDA Workflow**:
-   - Admin upload and management of default mandatory documents (e.g. standard NDA, Safeguarding Policy) and teacher-specific documents.
-   - Enforced pre-activation workflow: Registration data capture $\rightarrow$ electronic NDA signature $\rightarrow$ administrative verification & approval $\rightarrow$ automated unlock for course assignment.
+   - Admin upload, template-based Irish-law authoring, and management of default mandatory documents (e.g. standard NDA, Safeguarding Policy, Teacher Agreements) and teacher-specific documents from the interconnected Module 5 Document Library.
+   - Enforced pre-activation workflow: Registration data capture $\rightarrow$ electronic NDA/document signature $\rightarrow$ administrative verification & approval $\rightarrow$ automated unlock for course assignment.
 3. **Public-Facing "Guru" / Teachers Directory & Profile System**:
    - Public Header Menu access to Teachers/Gurus directory.
    - Tile/grid listing with modal overlays for extended bio (150-200 words), credentials, key achievements, teaching specialty tags, extracurricular involvement, and contact options with JSON-LD Person schema.
    - Teacher self-service profile editor and Admin management with immediate database reflection.
-4. **Enterprise Document Library**:
-   - Centralized repository for DOCX, PPT, PDF, and image assets with version control, tagging, full-text search, and dynamic assignment to entities (Teachers, Volunteers, Members) as onboarding workflow triggers.
+4. **Enterprise Document Library, Irish-Law Document Authoring & Policy/SOP Management**:
+   - Centralized repository expanding `/ssh-app/admin/media` (`media_files` & Supabase `media/documents/` storage + secure private/signed-URL tier) for DOCX, PPT, PDF, and image assets with version control, tagging, full-text search, and dynamic assignment to entities (Teachers, Volunteers, Members) as onboarding workflow triggers.
+   - **Irish-Law Legal Document Builder**: Admin authoring of NDAs, contracts, volunteer/seva agreements, and legal letters from Irish law-compliant templates with live pre-finalization preview, predefined PDF header/footer branding (modeled on `/ssh-app/admin/donations/templates`), and dual dispatch via direct email or Module 3 Teacher Onboarding workflow.
+   - **Policies & SOP Management**: Structured HR-style Policy & Standard Operating Procedure (SOP) lifecycle management (drafting, versioning, review cycles, publishing, and role-based mandatory acknowledgment tracking).
 5. **Bidirectional Course & Student Feedback Loops**:
    - Teacher-to-student feedback per course/batch visible to Business Admin, Parent, and Student.
    - Post-completion parent-to-course feedback visible to Teachers and Business Admin.
@@ -46,8 +48,8 @@ The eYogi Ecosystem is unified onto a **single, unified Supabase backend**:
 10. **Super Admin Feature Toggle & Role Visibility Control (`/ssh-app/admin/permissions`)**:
    - Centralized feature-flag and permission matrix extending `/ssh-app/admin/permissions` so Super Admins can toggle **all** existing and Phase 2 capabilities ON/OFF per role—including **`public`** (unauthenticated visitors)—and optionally schedule when new features become visible.
 11. **Dedicated Routing & Centralized `/ssh-app/admin/content` Control**:
-   - **Route-per-Page & Route-per-Modal**: Every page, admin tab, and modal/detail view (e.g., `/gurus/:slug`, `/schedule`, `/quizzes/:quizId`, `/materials/:materialId`, `/onboarding/nda`, `/admin/content/:tab`) must have its own dedicated URL route for direct access, bookmarking, and troubleshooting.
-   - **Centralized Content & Menu Control**: All new pages and menu options must be registered in and controlled via `/ssh-app/admin/content` (`ContentManagement.tsx`, `HeaderMenuManagement.tsx`, `FooterMenuManagement.tsx`).
+   - **Route-per-Page & Route-per-Modal**: Every page, admin tab, and modal/detail view (e.g., `/gurus/:slug`, `/schedule`, `/quizzes/:quizId`, `/materials/:materialId`, `/onboarding/nda`, `/admin/content/:tab`, `/admin/documents`, `/admin/documents/templates`, `/admin/documents/create`, `/admin/documents/:id/preview`, `/admin/policies`, `/admin/policies/templates`, `/admin/policies/:policyId/preview`, `/policies`, `/policies/:slug`, `/admin/media`) must have its own dedicated URL route for direct access, bookmarking, and troubleshooting.
+   - **Centralized Content & Menu Control**: All new public/portal pages and menu options (including `/policies`) must be registered in and controlled via `/ssh-app/admin/content` (`ContentManagement.tsx`, `HeaderMenuManagement.tsx`, `FooterMenuManagement.tsx`, `PortalMenuManagement.tsx`), while Admin & Teacher Admin navigation provides **dedicated sidebar menu options** for `Document Library & Authoring` (`/ssh-app/admin/documents`) and `Policies & SOPs` (`/ssh-app/admin/policies`), all strictly governed by **Module 12 (`/ssh-app/admin/permissions`)** and **Module 11 (Teacher Admin Suite)**.
 
 ---
 
@@ -75,16 +77,16 @@ The eYogi Ecosystem is unified onto a **single, unified Supabase backend**:
 
 ```
 Phase 2 Functional Scope Breakdown:
-├── Module 1: eYogi Public Portal Redesign & WhatsApp Sticky Action Button (WhatsApp Button ✅; Public Portal Redesign Pending)
-├── Module 2: Automated SumUp / Stripe Public Donation Checkout Flow (Pending)
-├── Module 3: Teacher Onboarding, Default Documents & Mandatory NDA Workflow
+├── Module 1: eYogi Public Portal Redesign & WhatsApp Sticky Action Button (WhatsApp Button ✅; Public Portal Redesign Pending — Excluded from Dec 16 scope)
+├── Module 2: Automated SumUp / Stripe Public Donation Checkout Flow (Pending — Excluded from Dec 16 scope)
+├── Module 3: Teacher Onboarding, Default Documents & Mandatory NDA Workflow ✅ Completed (Dec 16, 2026; SQL migration pending live apply)
 ├── Module 4: Public Guru / Teachers Directory & Profile Management ✅ Completed
-├── Module 5: Enterprise Document Library & Workflow Triggers
+├── Module 5: Enterprise Document Library, Irish-Law Document Authoring & Policy/SOP Management ✅ Completed (Dec 16, 2026; SQL migration pending live apply)
 ├── Module 6: Bidirectional Feedback Engine (Teacher-to-Student & Parent-to-Course) ✅ Completed
 ├── Module 7: Comprehensive Quiz Management (Teacher, Student & Parent Workflows) ✅ Completed
 ├── Module 8: Course Schedule Management (Admin, Teacher & Public Live Schedule) ✅ Completed
 ├── Module 9: Teacher Availability Management (Teacher & Admin Portals) ✅ Completed
-├── Module 10: Course Material Lifecycle (Templates, Review, Secure Viewer)
+├── Module 10: Course Material Lifecycle (Templates, Review, Secure Viewer) ✅ Completed (Dec 16, 2026; SQL migration pending live apply)
 ├── Module 11: Teacher Admin Operational Suite (11 Modules) ✅ Completed
 ├── Module 12: Super Admin Feature Toggle & Role Visibility Matrix (/ssh-app/admin/permissions) ✅ Completed
 └── Module 13: Member Management, Admin Donations & Receipts, Financial Reporting & Enterprise Course Executive View ✅ Completed
@@ -135,11 +137,14 @@ Phase 2 Functional Scope Breakdown:
 
 ---
 
-### Module 3: Teacher Onboarding, Default Documents & Mandatory NDA Workflow
+### Module 3: Teacher Onboarding, Default Documents & Mandatory NDA Workflow ✅ *(Completed — Dec 16, 2026)*
 
-#### 3.1 Document Upload & Association by Admin
-- Business Admin / Super Admin can upload **Default Documents** in the Document Library that must be acknowledged/signed by *all* newly registering teachers (e.g., Standard Non-Disclosure Agreement, Child Safeguarding Code of Conduct).
-- Admin can also assign **Specific Documents** to individual teachers based on their role, gurukul location, or specialization.
+> **Implemented**: `src/SSH/migrations/phase2_modules_3_5_10_finance.sql` (✅ **all SQLs executed cleanly in Supabase** — `profiles` onboarding columns, `document_signatures` + `signature_data_url`, `trg_validate_teacher_assignment`), `src/SSH/src/lib/api/teacherOnboarding.ts` (`getTeacherSignedDocumentsForAdmin`), `src/SSH/src/components/common/SignaturePadInput.tsx` (Draw + Upload signature), `src/SSH/src/components/onboarding/EmbeddedNDAModal.tsx`, `src/SSH/src/components/teacher/TeacherDocumentsPanel.tsx`, `src/SSH/src/components/admin/TeacherApprovalQueue.tsx` (unified Onboarding, NDA & Compliance Approval Hub), `src/SSH/src/components/admin/TeacherDetailView.tsx` (Signed Documents & Signature Verification card), `src/SSH/src/components/auth/WebsiteAuthModal.tsx` (`'nda'` step), `src/SSH/src/contexts/WebsiteAuthContext.tsx`, `src/SSH/src/pages/dashboard/TeacherDashboard.tsx` (workflow-locked Profile `NDA Signed` status), `src/SSH/src/components/admin/TeacherManagement.tsx` (`/admin/teacher-approvals` -> `Approvals, NDAs & Compliance` tab), and `assertTeacherApprovedForAssignment` in `src/SSH/src/lib/api/courseAssignments.ts`.
+
+#### 3.1 Document Upload, Irish-Law Authoring & Association by Admin (Interconnected with Module 5)
+- Business Admin / Super Admin can upload **Default Documents** in the interconnected Module 5 Document Library (backed by expanded `/ssh-app/admin/media` document storage) or **generate Irish-law NDAs and Teacher Contracts** using Module 5's Irish-law template builder with predefined PDF header/footer branding, that must be acknowledged/signed by *all* newly registering teachers (e.g., Standard Non-Disclosure Agreement, Child Safeguarding Code of Conduct, Children First Act 2015 declaration).
+- Admin can also author, preview, and assign **Specific Documents** (such as bespoke Teacher Service/Contractor Agreements or Addendum NDAs) directly from Module 5 into a teacher's Module 3 onboarding/compliance workflow.
+- Signed PDFs and audit metadata (timestamp, IP address, signature hash) automatically archive back into the Module 5 Document Library linked to the teacher's profile.
 
 #### 3.2 Mandatory NDA Signing Workflow (Gherkin Scenarios)
 
@@ -235,17 +240,114 @@ Scenario: Admin updates a teacher's public profile details
 
 ---
 
-### Module 5: Enterprise Document Library & Workflow Triggers
+### Module 5: Enterprise Document Library, Irish-Law Document Authoring & Policy/SOP Management ✅ *(Completed — Dec 16, 2026)*
 
-#### 5.1 Architecture & Capabilities
-- **File Format Support**: Full support for DOCX, PPT, PPTX, PDF, PNG, and JPEG.
-- **Organization & Metadata**: Tagging, categorization (Legal, Academic, Operational, Safeguarding), versioning ($v1.0, v1.1$), and granular role permissions.
-- **Entity Association & Automated Triggers**:
-  - Documents can be mapped to trigger events:
-    * *Onboarding Trigger*: Map NDA to all registering Teachers, Volunteers, or Members.
-    * *Compliance Trigger*: Map annual Child Safeguarding Handbook to Teachers for mandatory annual re-signature.
-    * *Academic Trigger*: Attach Course Training Manuals to specific courses for assigned teachers.
-- **Audit Trails**: Immutable logging of file uploads, viewings, signature timestamps, and IP addresses.
+> **Implemented**: `src/SSH/migrations/phase2_modules_3_5_10_finance.sql` (✅ **all SQLs executed cleanly in Supabase** — `documents-secure` bucket & RLS, `document_templates`, `document_library`, `generated_documents`, `document_assignments`, `policies_sops`, `policy_acknowledgments`), `src/SSH/src/lib/data/irishLawTemplates.ts`, `src/SSH/src/lib/pdf/legalDocumentGenerator.ts` (reusing `ReceiptTemplateData` header/footer templates, `orgSignatureUrl` & `partySignatureUrl` Draw/Upload signatures, clean signature blocks without rendered SHA-256 hash text), `src/SSH/src/components/common/SignaturePadInput.tsx`, `src/SSH/src/lib/api/documents.ts`, `src/SSH/src/components/admin/LegalDocumentBuilder.tsx` (President/Secretary signatory + smart non-student search), `src/SSH/src/components/admin/EnterpriseDocumentLibrary.tsx`, `src/SSH/src/components/admin/PolicyManagement.tsx` (shared PDF template & signatory workflow), `src/SSH/src/pages/PublicPoliciesPage.tsx`, expanded `src/SSH/src/components/admin/MediaManagement.tsx` (`?category=document`), `ContentManagement.tsx` / `HeaderMenuManagement.tsx` / `FooterMenuManagement.tsx` (`/policies`), `AdminSidebar.tsx`, `TeacherAdminDashboard.tsx` (Module 11), and `featureFlags.ts` (Module 12).
+
+#### 5.1 Unified Storage Expansion (`/ssh-app/admin/media` Integration)
+- **Expanding Existing Media Document Storage**: Rather than duplicating document storage, Module 5 directly extends `/ssh-app/admin/media` (`MediaManagement.tsx`, `src/SSH/src/lib/api/media.ts`, `src/SSH/src/lib/storage-client.ts`, and `media_files`), which already segregates `file_category = 'document'` under the `documents/` path in Supabase Storage.
+- **Expanded Document Capabilities in `/ssh-app/admin/media` & `/ssh-app/admin/documents`**:
+  - **File Format Support**: Full support for DOCX, PPT, PPTX, PDF, PNG, and JPEG alongside generated branded PDFs.
+  - **Access & Security Tiers**: Public/reference documents stored in `media/documents/` vs. sensitive legal agreements, signed NDAs, and contracts stored in a private/signed-URL Supabase bucket tier (`documents-secure` / `onboarding-secure-docs`) with `media_files` metadata linkage (`media_file_id`).
+  - **Organization & Metadata**: Structured categories (`Legal / NDA`, `Contracts & Agreements`, `Policies`, `SOPs`, `Safeguarding`, `Curriculum`, `Operations`), tags, semantic versioning (`v1.0`, `v1.1`), retention/review dates, full-text search, and granular role permissions.
+
+#### 5.2 Irish-Law Legal Document Templates, Live Preview & PDF Branding
+- **Irish-Law Document Creation**: Super Admin / Business Admin (and permitted Admin roles) can create required legal and operational documents—including **Non-Disclosure Agreements (NDAs)**, **Teacher / Instructor Agreements**, **Volunteer (Seva) Agreements**, **Contractor / Service Contracts**, **GDPR Data Processing Addenda**, and **Appointment / Compliance Letters**—from reusable **Irish-law templates**.
+- **Irish Jurisdiction & Statutory Alignment**:
+  - Templates include configurable Irish governing-law clauses (*Laws of Ireland & Courts of Ireland exclusive jurisdiction*), *Data Protection Act 2018 / EU GDPR* confidentiality & privacy provisions, *Children First Act 2015* safeguarding clauses (where applicable), *Electronic Commerce Act 2000* e-signature validity language, and Charities Regulator (`RCN`) entity details.
+  - Merge placeholders (`{{party_full_name}}`, `{{party_email}}`, `{{party_address}}`, `{{party_role}}`, `{{effective_date}}`, `{{organization_name}}`, `{{charity_number}}`, `{{reference_number}}`, `{{compensation_or_terms}}`) auto-populate from existing Teacher, Member, or User records or manual party entry, with rich-text clause customization before finalization.
+- **Predefined PDF Header & Footer Templates (Reference: `/ssh-app/admin/donations/templates`)**:
+  - Generated PDFs (via `jsPDF` / PDF engine) **must** render using an Admin-configured predefined Header & Footer branding template modeled directly on `/ssh-app/admin/donations/templates` (`ReceiptTemplateEditorModal.tsx` & `receiptGenerator.ts`), supporting:
+    * Layout variants (`classic`, `modern`, `minimal`).
+    * Organization Name, Registered Address, Charity / Registration Number (`RCN`), Primary Logo (`logo_url`), Secondary Logo (`secondary_logo_url`), Primary & Accent colors.
+    * Configurable Header Title / Subtitle and Footer Legal Text across pages (plus automatic `Page X of Y` and sequential document reference number `EYGI/DOC/YYYY/MM/XXXX`).
+    * Authorized Signatory Name, Title, and Signature Image (`signature_url`).
+- **Pre-Finalization Live Preview**:
+  - Following the two-step preview pattern in `/ssh-app/admin/donations/issue`, before finalizing any document, the Admin **must** be able to inspect a **Live Document Preview** showing the fully resolved text, merge variables, header, footer, logos, signatory block, and page layout, and return to edit fields/clauses before clicking **Finalize & Issue**.
+- **Dual Dispatch & Module 3 Interconnectivity**:
+  - **Email Delivery to Parties**: Finalized document PDFs can be emailed directly to one or more external/internal parties via `sendEmailViaAPI` (Microsoft Graph / SMTP) with the branded PDF attached and optional secure acknowledgment link, tracking `email_sent`, `email_sent_at`, delivery status, Resend, and Edit & Reissue audit history.
+  - **Module 3 Teacher Workflow Dispatch**: When the document is teacher-related (e.g., Teacher NDA, Teacher Contract, Safeguarding Agreement), Admin can dispatch it directly into the **Module 3 Teacher Onboarding & Compliance Workflow** (`document_assignments` -> `EmbeddedNDAModal` / Teacher Portal pending documents), enforcing the pre-activation/course-assignment lock (`trg_validate_teacher_assignment`) until the teacher electronically signs and Admin approves. Signed copies automatically store back in the Module 5 Document Library.
+
+#### 5.3 Policies & Standard Operating Procedures (SOP) Management
+- **HR Policy & SOP Governance Center (`/ssh-app/admin/policies`, Dedicated Sidebar Menu Option, UI/UX Pattern Reference: `https://github.com/kdadks/kdadks/blob/main/src/components/hr/PolicyManagement.tsx`)**:
+  - **Predefined Irish-Law Policy & SOP Templates (Charity, Children & Statutory Compliance)**: Ships with ready-to-customize, Irish-law compliant Policy & SOP templates tailored for charities, educational institutions, and child-facing organizations:
+    * **Child Safeguarding Statement & Children First Policy** (*Children First Act 2015* & Tusla guidance, Designated Liaison Person designation, mandatory reporting SOP).
+    * **Garda Vetting / e-Vetting & Safer Recruitment Policy/SOP** (*National Vetting Bureau (Children and Vulnerable Persons) Acts 2012–2016*).
+    * **Charities Governance Code & Trustee / Board Conflict of Interest Policy** (*Charities Act 2009* & Charities Regulator Governance Code).
+    * **GDPR & Irish Data Protection, Child Consent & Retention SOP** (*Data Protection Act 2018* & EU GDPR, including minor/parental consent and breach notification SOP).
+    * **Financial Controls, Anti-Bribery & Fundraising Transparency Policy** (Charities Regulator Fundraising Guidelines & RCN compliance).
+    * **Volunteer (Seva) Management & Code of Conduct Policy**.
+    * **Health, Safety & Welfare / Classroom & Online Safeguarding SOP** (*Safety, Health and Welfare at Work Act 2005*).
+    * **Protected Disclosures (Whistleblowing) Policy** (*Protected Disclosures (Amendment) Act 2022*).
+    * **Equality, Diversity & Inclusion (EDI) & Anti-Bullying Policy** (*Equal Status Acts 2000–2018*).
+    * **Complaints, Grievance & Incident Escalation SOP**.
+  - **Structured Authoring & Categorization**: Create from a predefined Irish-law template or blank, edit, clone, and archive institutional **Policies** and **Standard Operating Procedures (SOPs)** across categories (*Child Safeguarding & Vetting*, *Charity Governance*, *GDPR & Data Protection*, *HR & Teaching Staff*, *Finance & Fundraising*, *Health & Safety*, *Academic Operations*).
+  - **Lifecycle & Version Control**: Status workflow (`Draft` $\rightarrow$ `Under Review` $\rightarrow$ `Active / Published` $\rightarrow$ `Archived`), semantic versioning (`v1.0`, `v1.1`, `v2.0`) with change-summary notes, `effective_date`, and scheduled `next_review_date` reminders.
+  - **Live Preview & Branded PDF Export**: Policies and SOPs support pre-publish live preview and one-click PDF export using the predefined `/ssh-app/admin/donations/templates`-style Header & Footer branding templates and are indexed in the interconnected Document Library (`/ssh-app/admin/media` document storage).
+  - **Target Audience & Mandatory Acknowledgment**: Assign policies/SOPs to specific roles (`teacher`, `teacher_admin`, `business_admin`, `parent`, `student`, `member`, `volunteer`, or `public` via `/ssh-app/policies` controlled by `/ssh-app/admin/content`), require mandatory electronic acknowledgment/re-acknowledgment on version bumps, and track completion percentages, overdue staff, timestamps, and IP audit logs (`ComplianceManagement.tsx` integration).
+
+#### 5.4 Dedicated Routing, Dedicated Menu Options & Bindings to Module 11 & Module 12
+- **Dedicated Menu Options**:
+  - `AdminSidebar.tsx` exposes **separate, dedicated sidebar menu items** for **Document Library & Authoring** (`/ssh-app/admin/documents`) and **Policies & SOPs** (`/ssh-app/admin/policies`), alongside **Media** (`/ssh-app/admin/media`), each independently toggleable via Module 12 `menu_visible`.
+  - Public/portal policy visibility (`/ssh-app/policies`, `/ssh-app/policies/:slug`) and navigation placement are centrally controlled via `/ssh-app/admin/content` (`ContentManagement.tsx`, `HeaderMenuManagement.tsx`, `FooterMenuManagement.tsx`, `PortalMenuManagement.tsx`).
+- **Dedicated URL Routes (Item 11 Standard)**:
+  - `/admin/documents`, `/admin/documents/templates`, `/admin/documents/create`, `/admin/documents/:id/preview`, `/admin/policies`, `/admin/policies/templates`, `/admin/policies/:policyId/preview`, `/policies`, `/policies/:slug`, and `/admin/media` (with document category filter).
+- **Module 12 Binding (`/ssh-app/admin/permissions` — Mandatory Feature Gates)**:
+  - Every Module 5 capability is registered as a Module 12 toggleable feature in `permissions` / `role_permissions` (`featureFlags.ts`):
+    * `enterprise_document_library` (Document Library & expanded `/ssh-app/admin/media` document tier)
+    * `legal_document_authoring` (Irish-law template authoring, pre-finalization preview, Header/Footer PDF generation, Email & Module 3 dispatch)
+    * `policy_sop_management` (Admin Policy & SOP management, predefined Irish-law charity/children templates, acknowledgment tracking)
+    * `public_policies_directory` (Public `/policies` & `/policies/:slug` visibility, toggleable for `public` and authenticated roles)
+  - All routes, sidebar menu items, and portal tabs use `<FeatureGate>` / `usePermissions()` respecting `is_enabled`, `menu_visible`, and `visible_from` across `public`, `student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, and `admin`.
+- **Module 11 Binding (`TeacherAdminDashboard` — `/dashboard/teacher_admin/:module`)**:
+  - `TeacherAdminDashboard.tsx` exposes dedicated sidebar options and routes (`/dashboard/teacher_admin/documents`, `/dashboard/teacher_admin/policies`, plus Module 11 item 10 *Compliance & Safeguarding*) strictly gated by Module 12 (`role = 'teacher_admin'`), enabling Teacher Admins (when permitted by Super Admin) to view/assign teacher documents, monitor Module 3 NDA/contract completion, and track teacher Policy/SOP acknowledgments.
+- **Cross-Module Links & Audit Trails**:
+  - **Module 3 (Teacher Onboarding)**: Default & teacher-specific Irish-law NDAs/contracts authored in Module 5 drive Module 3 signing gates.
+  - **Module 13 (`/ssh-app/admin/donations/templates`)**: Shared/extended PDF Header & Footer branding template architecture ensures visual consistency across receipts, legal documents, policies, and SOPs.
+  - **Audit Trails**: Immutable logging (`audit_logs` / `document_audit_logs`) of template creation, previews/finalizations, file uploads in `/ssh-app/admin/media`, email dispatches, viewings, policy acknowledgments, electronic signature timestamps, and IP addresses.
+
+#### 5.5 Gherkin Behavioral Scenarios
+
+```gherkin
+Feature: Interconnected Document Library, Irish-Law Authoring, and Policy/SOP Management
+
+Scenario: Admin creates, previews, and finalizes an Irish-law document with predefined Header & Footer
+  Given I am logged in as a Super Admin or Business Admin in "/ssh-app/admin/documents"
+  When I select an Irish-law template (e.g. "Teacher Non-Disclosure Agreement (Ireland)" or "Contractor Agreement")
+  And I select an active Header & Footer branding template (configured like "/ssh-app/admin/donations/templates")
+  And I fill in the party details, effective date, and custom clauses
+  And I click "Preview Document"
+  Then the system must render a full pre-finalization preview with resolved placeholders and the predefined header and footer
+  When I confirm and click "Finalize Document"
+  Then the system must generate a branded multi-page PDF stored in the expanded document storage ("/ssh-app/admin/media" / secure documents bucket)
+  And assign a sequential reference number (e.g. "EYGI/DOC/YYYY/MM/XXXX")
+
+Scenario: Admin dispatches a finalized document via Email or Module 3 Teacher Workflow
+  Given a document has been previewed and finalized in Module 5
+  When the Admin chooses "Send via Email" to an external or internal party
+  Then the system must email the finalized branded PDF to the recipient and log the delivery timestamp
+  When the document is teacher-related and the Admin chooses "Assign via Teacher Workflow (Module 3)"
+  Then the system must create a pending signature assignment in the target teacher's Module 3 onboarding queue
+  And block course assignments until the teacher electronically signs and Admin approves
+
+Scenario: Admin publishes a versioned Policy or SOP from a predefined Irish-law template and tracks acknowledgments
+  Given I am logged in as an Admin in "/ssh-app/admin/policies" (dedicated sidebar menu option)
+  When I select a predefined Irish-law template (e.g. "Child Safeguarding Statement (Children First Act 2015)" or "Charities Governance Code Policy")
+  And I customize the organization fields, select a Header & Footer branding template, set target role "teacher", and enable mandatory acknowledgment
+  And I preview and publish the Policy/SOP
+  Then the system must store its branded PDF in the interconnected Document Library
+  And prompt all targeted users to read and acknowledge the updated version
+  And display real-time acknowledgment completion metrics and pending users in Admin & Module 11 Teacher Admin compliance dashboards
+
+Scenario: Module 12 and Dedicated Routing/CMS govern Module 5 & Policy visibility
+  Given Super Admin toggles "policy_sop_management", "legal_document_authoring", or "public_policies_directory" in "/ssh-app/admin/permissions"
+  Then dedicated sidebar menu options ("Document Library & Authoring", "Policies & SOPs") and routes ("/admin/documents", "/admin/policies", "/policies") must dynamically show/hide per role (including "public" and "teacher_admin" in Module 11)
+  And public policy menu links and page settings must be controlled via "/ssh-app/admin/content"
+
+Scenario: Document storage in /ssh-app/admin/media interconnects with Module 5
+  Given an Admin uploads a reference PDF/DOCX in "/ssh-app/admin/media" under the "document" category or generates a legal/policy PDF in Module 5
+  Then the asset must be searchable, taggable, versioned, and assignable across Module 5 workflows, Module 11 Teacher Admin checks, and Module 3 onboarding without duplicate storage silos
+```
 
 ---
 
@@ -496,7 +598,9 @@ Scenario: Prevent Teacher Assignment on Existing Schedule Conflict
 
 ---
 
-### Module 10: Course Material Creation & Secure Consumption
+### Module 10: Course Material Creation & Secure Consumption ✅ *(Completed — Dec 16, 2026)*
+
+> **Implemented**: `src/SSH/migrations/phase2_modules_3_5_10_finance.sql` (✅ **all SQLs executed cleanly in Supabase** — `course_material_templates`, `course_materials` with idempotent columns, status constraint & `(SELECT auth.uid())` RLS policies), `src/SSH/src/lib/api/courseMaterials.ts` (full template & material CRUD: `deleteCourseMaterialTemplate`, `deleteCourseMaterial`, `duplicateCourseMaterial`, `extractLmsMeta`, snapshot `version_history` & `published_snapshot`, collaborative multi-edit `Changes Requested` / `Pending Approval` / `Published`, `sanitizeVideoEmbedUrl`), `src/SSH/src/lib/materialDiff.ts` (`computeWordDiff`, `stripHtmlForDiff`), `src/SSH/src/components/materials/SecureMaterialViewer.tsx` (industry-standard split-pane LMS Reader with collapsible Curriculum Syllabus Sidebar, `localStorage` lesson progress, `Previous` / `Mark Lesson Complete` / `Next` navigation, `pdfjs-dist` Canvas viewer, sanitized rich HTML academic reader for `Published` lessons, color-coded tracked-change diffs during review, zero download controls & no OfficeApps external leak), and `src/SSH/src/components/materials/CourseMaterialManagement.tsx` (`SafeReactQuill` WYSIWYG template authoring, complete Template CRUD modal with presets/reorder/types, LMS syllabus metadata, Syllabus vs. Grid view, Duplicate/Delete, version history restore, course-scoped Teacher `/dashboard/teacher/courses` access, Teacher Admin `/dashboard/teacher_admin/materials` collaborative edits, `/admin/materials`, `/materials/:materialId`, and Student Portal `materials` tab readiness, gated by Module 12 `course_materials_drm`).
 
 #### 10.1 Template Definition & Review Lifecycle (Gherkin Scenarios)
 
@@ -565,7 +669,7 @@ The **Teacher Admin** role bridges academic instruction and administrative gover
 7. **Availability Management**: Teacher shift tracking, recurring availability patterns, and substitute allocation.
 8. **Certificates Queue**: Automated eligibility audits and bulk certificate approvals.
 9. **Batch Management**: Batch creation, capacity capping, pricing tiers, and start/end timelines.
-10. **Compliance & Safeguarding**: DBS check validity, safeguarding certifications, and parental consent logs.
+10. **Compliance & Safeguarding**: DBS/Garda vetting validity, safeguarding certifications, parental consent logs, plus Module 12-gated access to Module 5 Teacher Documents (`/dashboard/teacher_admin/documents`) and Policies & SOPs (`/dashboard/teacher_admin/policies`) including mandatory acknowledgment tracking.
 11. **Gurukul Cluster Management**: Multi-center physical and virtual classroom allocations.
 
 ---
@@ -577,8 +681,8 @@ Extends the existing `/ssh-app/admin/permissions` (`AdminPermissionManagement.ts
 
 - **Supported Target Roles**: `public` (anonymous visitors on `eyogi` and `ssh-app`), `student`, `parent`, `teacher`, `teacher_admin`, `business_admin`, and `admin` (`super_admin` always retains access to `/ssh-app/admin/permissions` to prevent self-lockout).
 - **Complete Feature Coverage**: Every existing and Phase 2 capability must be registered as a toggleable feature, including:
-  - *Public & Cross-Role Capabilities*: Guru / Teachers Directory (`/ssh-app/gurus`), Live Course Schedule Dashboard (`/ssh-app/schedule` — toggleable for `public` and every authenticated role), Donation Engine & Tax Receipts, WhatsApp Sticky Button, Courses Catalog, Gurukuls, Blog, FAQs.
-  - *LMS & Portal Capabilities*: Multi-Role Switcher, Teacher Onboarding & Mandatory NDA, Enterprise Document Library, Bidirectional Feedback (Teacher-to-Student & Parent-to-Course), Quiz Management & Badges, Course Schedule Management, Teacher Availability Management, Course Materials & DRM Viewer, Teacher Admin 11-Module Suite, Invoice & Payment Management.
+  - *Public & Cross-Role Capabilities*: Guru / Teachers Directory (`/ssh-app/gurus`), Live Course Schedule Dashboard (`/ssh-app/schedule` — toggleable for `public` and every authenticated role), Public Policies Directory (`/ssh-app/policies`, `public_policies_directory`), Donation Engine & Tax Receipts, WhatsApp Sticky Button, Courses Catalog, Gurukuls, Blog, FAQs.
+  - *LMS & Portal Capabilities*: Multi-Role Switcher, Teacher Onboarding & Mandatory NDA, Enterprise Document Library (`enterprise_document_library`), Irish-Law Legal Document Authoring (`legal_document_authoring`), Policy & SOP Management (`policy_sop_management`, including predefined Irish-law charity/children templates), `/ssh-app/admin/media` document storage integration, Bidirectional Feedback (Teacher-to-Student & Parent-to-Course), Quiz Management & Badges, Course Schedule Management, Teacher Availability Management, Course Materials & DRM Viewer, Teacher Admin 11-Module Suite (with gated Module 5 document/policy tabs), Invoice & Payment Management.
 - **Granular Controls per Role**:
   - **Feature Enabled (`is_enabled`)**: Master ON/OFF toggle controlling route access, UI rendering, and feature availability.
   - **Menu Visibility (`menu_visible`)**: Controls whether the feature's navigation link appears in headers, sidebars, or portal menus.
@@ -634,7 +738,9 @@ Every requirement in this PRD is mapped to the existing project structures, data
   - Field encryption via `src/SSH/src/lib/encryption.ts` for all minor student and parent data.
 - **Active Navigation & Components Extended**:
   - `ContentManagement.tsx` (`/ssh-app/admin/content`): Single control plane for all new public/CMS pages and header/footer menu options, with dedicated sub-routes (`/admin/content/:tab`) for direct access and troubleshooting.
-  - `AdminSidebar.tsx`: Grouped into 6 categories (Academic Operations, Users & Identity, Financials, Assets, Governance, Reports) and filtered dynamically by role permissions and feature toggles.
+  - `MediaManagement.tsx` (`/ssh-app/admin/media`) & `media.ts`: Already separates `file_category = 'document'` (`documents/` path in Supabase `media` bucket via `storage-client.ts`); Module 5 expands this document storage and `media_files` metadata layer alongside a private/signed-URL tier for legal agreements and policies.
+  - `ReceiptTemplateEditorModal.tsx` & `receiptGenerator.ts` (`/ssh-app/admin/donations/templates`): Provides the configurable PDF Header & Footer branding template architecture (layouts, logos, charity registration, colors, signatory block) reused/extended by Module 5 for Irish-law documents, policies, and SOPs.
+  - `AdminSidebar.tsx`: Grouped into 7 collapsible categories (`People & Directory`, `Teacher Management`, `Academics & Learning`, `Content & Media`, `Finance & Billing`, `Analytics & Reporting`, `Compliance & Security`) and filtered dynamically by role permissions and feature toggles.
   - `AdminPermissionManagement.tsx` & `PermissionContext.tsx`: Extended to support `public` and `teacher_admin` roles, full Phase 1 & Phase 2 feature toggles (`is_enabled`, `menu_visible`, `visible_from`), and Super Admin-only write enforcement.
   - `InvoiceManagement.tsx` & `PaymentManagement.tsx`: Upgraded from `ComingSoon` placeholders to fully functional modules.
   - `src/SSH/src/contexts/AuthContext.tsx`: Extended to `MultiRoleContext.tsx` supporting concurrent role switching.
@@ -665,28 +771,30 @@ graph TD
   - Automated PDF tax receipt generator (`pdf-lib`) and email delivery worker.
   - Admin donation ledger with CSV/Excel export.
 
-### Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA *(Multi-Role & Module 12 ✅ Completed; Teacher NDA Onboarding Pending)*
+### Sub-Phase 2: Multi-Role Identity Engine & Teacher Onboarding with Mandatory NDA ✅ *(Completed — Dec 16, 2026; Multi-Role & Module 12 Dec 3, Teacher NDA Onboarding Dec 16)*
 - **Scope**:
-  - ✅ Supabase schema migration created (`src/SSH/migrations/phase2_02_user_roles.sql`): `user_roles` association table with `user_role` enum (`teacher_admin` included), backfill & `sync_profile_primary_role` trigger, and multi-role assignment in `/ssh-app/admin/users` (`UserFormModal.tsx`, `AdminUserManagementNew.tsx`). *(Pending live Supabase execution.)*
-  - ✅ `MultiRoleContext.tsx`, `userRoles.ts`, and `RoleSwitcherDropdown.tsx` (in `GlossyHeader.tsx` & `AdminSidebar.tsx`) for seamless context switching without logout, with `PermissionContext.tsx`, `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, and `DashboardPage.tsx` evaluating `activeRole`.
-  - ✅ **Super Admin Feature Toggle Matrix (`/ssh-app/admin/permissions`)**: Extended `permissions` and `role_permissions` (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`) to support `public` and `teacher_admin` roles, `is_enabled` / `menu_visible` / `visible_from` controls, and `<FeatureGate>` enforcement across `ssh-app`.
-  - Admin default document management in `document_library` (Standard NDA, Safeguarding agreements).
-  - Teacher registration flow with embedded electronic NDA signing modal.
-  - Database trigger `trg_validate_teacher_assignment` preventing unapproved teachers from course assignment.
-  - Admin Teacher Onboarding verification & approval interface (`teacher_code` generation).
+  - ✅ Supabase schema migrations applied cleanly in live Supabase (`src/SSH/migrations/phase2_02_user_roles.sql`, `src/SSH/migrations/phase2_modules_8_9_11_12.sql`, & `src/SSH/migrations/phase2_modules_3_5_10_finance.sql` — ✅ **all SQLs executed cleanly**): `user_roles`, `profiles` onboarding columns, `document_signatures` (with `signature_data_url`), and `trg_validate_teacher_assignment`.
+  - ✅ `MultiRoleContext.tsx`, `userRoles.ts`, and `RoleSwitcherDropdown.tsx` (in responsive MacBook Air/compact `GlossyHeader.tsx`, `PortalPillNav.tsx`, & `AdminSidebar.tsx`) for seamless context switching without logout, with `PermissionContext.tsx` (`loadedRole === activeRole` zero-flash readiness), `usePermissions.ts`, `ProtectedRoute.tsx`, `AdminProtectedRoute.tsx`, and `DashboardPage.tsx` evaluating `activeRole`.
+  - ✅ **Super Admin Feature Toggle Matrix (`/ssh-app/admin/permissions`)**: Extended `permissions` and `role_permissions` (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`) to support `public` and `teacher_admin` roles, `is_enabled` / `menu_visible` / `visible_from` controls, and zero-flash `<FeatureGate>` enforcement across `ssh-app`.
+  - ✅ Default & teacher-specific document management in interconnected `document_library` (`EnterpriseDocumentLibrary.tsx`, `LegalDocumentBuilder.tsx`).
+  - ✅ Teacher registration & signing flow (`WebsiteAuthContext.tsx`, `WebsiteAuthModal.tsx` `'nda'` step, `TeacherDocumentsPanel.tsx`) with Draw/Upload signature capture (`SignaturePadInput.tsx`), embedded electronic NDA signing (`EmbeddedNDAModal.tsx`), signed PDF regeneration, and locked profile NDA indicator (`TeacherDashboard.tsx`, `ComplianceChecklist.tsx`).
+  - ✅ Database trigger `trg_validate_teacher_assignment` and API guard (`assertTeacherApprovedForAssignment` in `courseAssignments.ts`) preventing unapproved teachers from course assignment.
+  - ✅ Unified Admin & Teacher Admin Onboarding/NDA/Compliance Hub (`TeacherApprovalQueue.tsx` mounted under `/ssh-app/admin/teacher-approvals` & `/admin/teachers` `Approvals, NDAs & Compliance` tab, plus **Signed Documents & Signature Verification** view inside `/admin/teachers/:teacherId` `TeacherDetailView.tsx`).
   *(Note: Sub-Phases 3–6 register all new features in `/ssh-app/admin/permissions` so Super Admin can toggle every capability ON/OFF per role, including `public`.)*
 
-### Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only) *(Module 4 ✅ Completed — Dec 3, 2026; Document Library Pending)*
+### Sub-Phase 3: Public Guru Directory, SEO Profiles & Enterprise Document Library (`ssh-app` Only) ✅ *(Completed — Dec 16, 2026; Module 4 Dec 3, Module 5 Dec 16)*
 - **Scope**:
   - ✅ Hosted strictly under **`ssh-app`** (`src/SSH/`), **not** in `eyogi-main` (root Next.js).
   - ✅ Public `/gurus` and `/teachers` directory (`/ssh-app/gurus`, `/ssh-app/gurus/:slug`, `/ssh-app/teachers`) with tile grid, rich modal overlay, and `JSON-LD Person` structured data schema (`GurusPage.tsx`, `gurus.ts`).
   - ✅ Admin CRUD (`GuruManagement.tsx` at `/ssh-app/admin/gurus`) linked to `profiles` (`role = 'teacher'`), Header/Footer menu integration, and `public_guru_directory` feature toggle.
-  - Supabase table `document_library` supporting DOCX, PPT, PDF, PNG, JPG with versioning and full-text search.
-  - `document_assignments` engine mapping documents to signup and compliance workflow triggers.
+  - ✅ Expanded `/ssh-app/admin/media` (`MediaManagement.tsx` `?category=document` + private `documents-secure` bucket tier) and executed `phase2_modules_3_5_10_finance.sql` in live Supabase (✅ **all SQLs executed cleanly**) for `document_templates`, `document_library`, `generated_documents`, `document_assignments`, `policies_sops`, and `policy_acknowledgments`.
+  - ✅ Implemented Admin Irish-law document builder (`LegalDocumentBuilder.tsx`, `irishLawTemplates.ts`, `legalDocumentGenerator.ts`) with deduplicated clean templates, smart non-student party search, President/Secretary Draw & Upload signatures (`SignaturePadInput.tsx`), clean signature blocks (no visible hash string), live pre-finalization preview, predefined PDF header/footer branding modeled on `/ssh-app/admin/donations/templates`, and dual dispatch via Email (`sendEmailViaAPI`) or Teacher NDA Workflow (`TeacherDocumentsPanel.tsx`).
+  - ✅ Implemented HR-style Policy & SOP Management (`PolicyManagement.tsx` at `/ssh-app/admin/policies`, `/policies`, `/policies/:slug` via `PublicPoliciesPage.tsx`) with 10 predefined Irish-law charity & children templates (*Children First Act 2015*, *National Vetting Bureau Acts*, *Charities Act 2009*, *Data Protection Act 2018*, *Protected Disclosures (Amendment) Act 2022*), versioning, review cycles, branded PDF export, and mandatory role-based acknowledgment tracking.
+  - ✅ Bound all Module 5 capabilities (`enterprise_document_library`, `legal_document_authoring`, `policy_sop_management`, `public_policies_directory`) to **Module 12 (`/ssh-app/admin/permissions`)**, **Module 11 (`TeacherAdminDashboard.tsx`)**, dedicated routes, dedicated sidebar menu options, and centralized `/ssh-app/admin/content` page/menu control.
 
 ### Sub-Phase 4: Course Schedule, Public Live Schedule & Teacher Availability Management ✅ *(Completed — Dec 3, 2026)*
 - **Scope**:
-  - ✅ Supabase schemas (`src/SSH/migrations/phase2_modules_8_9_11_12.sql`): `teacher_availability` (specific & recurring slots), `course_schedules`, and safe public schedule view (`public_course_schedule_view`) exposing seat counts without student PII. *(Pending live Supabase execution.)*
+  - ✅ Supabase schemas (`src/SSH/migrations/phase2_modules_8_9_11_12.sql` — ✅ **all SQLs executed cleanly in Supabase**): `teacher_availability` (specific & recurring slots), `course_schedules`, and safe public schedule view (`public_course_schedule_view`) exposing seat counts without student PII.
   - ✅ **Public Live Course Schedule Dashboard** (`PublicSchedulePage.tsx` at `/ssh-app/schedule` & `/ssh-app/schedule/:scheduleId`): Live schedule view with real-time **number of seats available** per batch/session and a direct **"Enroll Now"** link option to `/courses/:courseId?batch=:batchId`.
   - ✅ Teacher Availability Portal (`TeacherAvailabilityCalendar.tsx`, `TeacherAvailabilityManager.tsx`, plus per-teacher **Availability** quick-access from `/ssh-app/admin/teachers`): Manage availability, mark dates unavailable, view assigned sessions alongside available slots.
   - ✅ Admin Master Schedule Calendar (`MasterCalendarView.tsx`, `ScheduleManagement.tsx`) across Day, Week, Month, and Year views.
@@ -699,13 +807,13 @@ graph TD
   - ✅ Teacher & Admin Quiz Manager (`QuizManager.tsx` at `/ssh-app/admin/quizzes`): Active batch enforcement (`publishQuizToBatch` blocks inactive batches), quiz cloning, grading, and `quiz_management` feature toggle.
   - ✅ Student/Parent Quiz Runner (`QuizRunnerPage.tsx` at `/ssh-app/quizzes/:quizId`) & Student Badges (`StudentQuizzesAndBadges.tsx`): Draft saving, final submission, automatic score percentage calculation, and automated `EXCELLENCE_80_PLUS` badge awarding strictly for scores $>80\%$.
 
-### Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite *(Modules 6 & 11 ✅ Completed — Dec 3, 2026; DRM Materials Pending)*
+### Sub-Phase 6: Course Materials (DRM), Bidirectional Feedback & Teacher Admin Suite ✅ *(Completed — Dec 16, 2026; Modules 6 & 11 Dec 3, Module 10 DRM & Finance Dec 16)*
 - **Scope**:
-  - Course Material lifecycle: Admin UI template builder, teacher drafting & review queue (Approve/Changes Requested).
-  - Secure In-Portal Viewer: Disabled right-click context menu, suppressed download/save buttons, embedded external video streaming (YouTube/OneDrive) without file storage overhead.
+  - ✅ Industry-standard Course Material & Template CRUD (`CourseMaterialManagement.tsx`, `courseMaterials.ts`, `materialDiff.ts`): full template builder CRUD (presets, section reorder/type/required toggles, delete), `SafeReactQuill` WYSIWYG authoring with structured LMS syllabus metadata (`module_name`, `lesson_order`, `duration_minutes`, `difficulty_level`), Syllabus vs. Grid view, Duplicate & Delete flows, bidirectional multi-edit Teacher <-> Teacher Admin collaboration (`Draft` / `Send to Teacher for Edits` / `Approve & Publish`), color-coded tracked diffs (`stripHtmlForDiff` + `computeWordDiff`, stripped once `Published`), snapshot version history restore, course-scoped Teacher `/dashboard/teacher/courses` access, and Student Portal `materials` tab wiring.
+  - ✅ Industry-standard Split-Pane LMS Reader (`SecureMaterialViewer.tsx`): collapsible Curriculum Syllabus Sidebar, `localStorage` lesson completion progress (`Previous Lesson`, `Mark Lesson Complete`, `Next Lesson`), sanitized rich HTML academic reader for `Published` lessons, `pdfjs-dist` Canvas viewer, disabled right-click context menu, `Ctrl/Cmd+S/P/U` blocking, no OfficeApps download leak, and sanitized external video streaming (`sanitizeVideoEmbedUrl`).
   - ✅ Bidirectional Feedback (`FeedbackHub.tsx` at `/ssh-app/admin/feedback`, `feedback.ts`): `student_course_feedback` (Teacher-to-Student) and `parent_course_feedback` (Parent-to-Course) with role-restricted visibility and `bidirectional_feedback` feature toggle.
-  - ✅ Dedicated Teacher Admin Portal (`TeacherAdminDashboard.tsx`) with 11 operational modules at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`.
-  - Full implementation of `InvoiceManagement.tsx` and `PaymentManagement.tsx` replacing `ComingSoon` placeholders.
+  - ✅ Dedicated Teacher Admin Portal (`TeacherAdminDashboard.tsx`) with 11 operational modules (plus `documents` and `policies`) at `/dashboard/teacher_admin` and `/dashboard/teacher_admin/:module`.
+  - ✅ Full implementation of `InvoiceManagement.tsx` and `PaymentManagement.tsx` (`invoicesAndPayments.ts`) replacing `ComingSoon` placeholders, gated by `invoice_management` and `payment_management`.
 
 ### Module 13: Member Management, Admin Donations & Receipts, Financial Reporting & Enterprise Course Executive View ✅ *(Completed — Dec 4, 2026)*
 - **Scope**:

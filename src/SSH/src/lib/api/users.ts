@@ -154,16 +154,37 @@ export async function getAllTeachers(): Promise<Profile[]> {
   return queryCache.get(
     cacheKey,
     async () => {
-      const { data, error } = await supabaseAdmin
-        .from('profiles')
-        .select('id, full_name, email, role, student_id, created_at, updated_at, age')
-        .eq('role', 'teacher')
-        .order('full_name', { ascending: true })
-      if (error) {
+      const [{ data, error }, { data: multiRoleRows }] = await Promise.all([
+        supabaseAdmin
+          .from('profiles')
+          .select('id, full_name, email, role, student_id, teacher_code, created_at, updated_at, age')
+          .eq('role', 'teacher')
+          .order('full_name', { ascending: true }),
+        supabaseAdmin
+          .from('user_roles')
+          .select('user_id')
+          .eq('role', 'teacher')
+          .eq('is_active', true),
+      ])
+      if (error && !multiRoleRows?.length) {
         return []
       }
+      const rows = [...(data || [])]
+      const existingIds = new Set(rows.map((r) => r.id))
+      const extraTeacherIds = (multiRoleRows || [])
+        .map((r: { user_id?: string | null }) => r.user_id)
+        .filter((id): id is string => Boolean(id && !existingIds.has(id)))
+
+      if (extraTeacherIds.length > 0) {
+        const { data: extraProfiles } = await supabaseAdmin
+          .from('profiles')
+          .select('id, full_name, email, role, student_id, teacher_code, created_at, updated_at, age')
+          .in('id', extraTeacherIds)
+        if (extraProfiles) rows.push(...extraProfiles)
+      }
+
       // Decrypt sensitive fields for each teacher
-      const decryptedTeachers = (data || []).map((teacher) => decryptProfileFields(teacher))
+      const decryptedTeachers = rows.map((teacher) => decryptProfileFields(teacher))
       return decryptedTeachers as unknown as Profile[]
     },
     CACHE_DURATIONS.USER_PROFILE, // 5 minutes

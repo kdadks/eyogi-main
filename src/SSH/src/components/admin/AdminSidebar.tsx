@@ -95,7 +95,7 @@ const navigationCategories: NavCategory[] = [
     label: 'Teacher Management',
     items: [
       {
-        name: 'Teachers',
+        name: 'Teachers & Approvals',
         href: '/admin/teachers',
         icon: UserGroupIcon,
         permission: { resource: 'users', action: 'read' },
@@ -171,6 +171,12 @@ const navigationCategories: NavCategory[] = [
         href: '/admin/feedback',
         icon: ClipboardDocumentListIcon,
         permission: { resource: 'feedback', action: 'manage' },
+      },
+      {
+        name: 'Course Materials (DRM)',
+        href: '/admin/materials',
+        icon: BookOpenIcon,
+        permission: { resource: 'materials', action: 'read' },
       },
     ],
   },
@@ -266,6 +272,18 @@ const navigationCategories: NavCategory[] = [
         icon: ClipboardDocumentCheckIcon,
         permission: { resource: 'compliance', action: 'read' },
         adminOnly: true, // Only admin and super_admin can manage compliance
+      },
+      {
+        name: 'Document Library & Authoring',
+        href: '/admin/documents',
+        icon: DocumentDuplicateIcon,
+        permission: { resource: 'documents', action: 'manage' },
+      },
+      {
+        name: 'Policies & SOPs',
+        href: '/admin/policies',
+        icon: DocumentTextIcon,
+        permission: { resource: 'policies', action: 'manage' },
       },
       {
         name: 'GDPR Requests',

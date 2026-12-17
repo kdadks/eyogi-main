@@ -18,6 +18,8 @@ import { requestEnrollmentAtSignup } from '../../lib/api/enrollments'
 import { createChild } from '../../lib/api/children'
 import { giveConsent } from '../../lib/api/consent'
 import ConsentCheckbox from '../consent/ConsentCheckbox'
+import EmbeddedNDAModal from '../onboarding/EmbeddedNDAModal'
+import { getTeacherOnboardingState, type TeacherDocumentTask } from '../../lib/api/teacherOnboarding'
 import type { Course } from '../../types'
 
 const signInSchema = z.object({
@@ -146,9 +148,12 @@ export default function WebsiteAuthModal({
   const [showSignUpPassword, setShowSignUpPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   // ── Unified registration + enrollment wizard state ──────────────────────
-  const [signupStep, setSignupStep] = useState<'details' | 'child' | 'course' | 'complete'>('details')
+  const [signupStep, setSignupStep] = useState<'details' | 'child' | 'course' | 'nda' | 'complete'>('details')
   const [signupUserId, setSignupUserId] = useState<string | null>(null)
   const [signupRole, setSignupRole] = useState<string | null>(null)
+  const [signupTeacherName, setSignupTeacherName] = useState('')
+  const [teacherNdaDocs, setTeacherNdaDocs] = useState<TeacherDocumentTask[]>([])
+  const [teacherNdaSigned, setTeacherNdaSigned] = useState(false)
   // Multiple children (parent)
   const [addedChildren, setAddedChildren] = useState<Array<{ id: string; name: string }>>([])
   // Multi-course selection: student → flat list; parent → per-child map
@@ -182,6 +187,9 @@ export default function WebsiteAuthModal({
       setAlreadyExistsEmail(null)
       setSignupStep('details')
       setSignupUserId(null)
+      setSignupTeacherName('')
+      setTeacherNdaDocs([])
+      setTeacherNdaSigned(false)
       setAddedChildren([])
       setSelectedCourseIds([])
       setChildCourseMap({})
@@ -375,8 +383,16 @@ export default function WebsiteAuthModal({
           recordConsent(userId, userId)
         }
         setSignupStep('course')
+      } else if (data.role === 'teacher' && userId) {
+        setSignupTeacherName(data.full_name)
+        setTeacherNdaSigned(false)
+        // Automatically establish session & load mandatory NDA documents immediately
+        await signIn(data.email, data.password).catch(() => {})
+        const state = await getTeacherOnboardingState(userId).catch(() => null)
+        setTeacherNdaDocs(state?.pendingDocuments || [])
+        setSignupStep('nda')
       } else {
-        // teacher / other roles: no enrollment step
+        // other roles: no enrollment step
         setSignupStep('complete')
       }
     } catch (error: unknown) {
@@ -526,9 +542,11 @@ export default function WebsiteAuthModal({
                         ? 'Add Your Child'
                         : signupStep === 'course'
                           ? 'Choose a Course'
-                          : signupStep === 'complete'
-                            ? "You're All Set!"
-                            : 'Create Your Account'}
+                          : signupStep === 'nda'
+                            ? 'Mandatory Teacher NDA'
+                            : signupStep === 'complete'
+                              ? "You're All Set!"
+                              : 'Create Your Account'}
                 </h3>
                 <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
                   {mode === 'signin'
@@ -539,9 +557,11 @@ export default function WebsiteAuthModal({
                         ? "Add your child's details (optional)"
                         : signupStep === 'course'
                           ? 'Pre-select a course to enroll in (optional)'
-                          : signupStep === 'complete'
-                            ? 'Your registration has been submitted'
-                            : 'Start your Vedic learning journey'}
+                          : signupStep === 'nda'
+                            ? 'Review and electronically sign the mandatory NDA to proceed'
+                            : signupStep === 'complete'
+                              ? 'Your registration has been submitted'
+                              : 'Start your Vedic learning journey'}
                 </p>
               </div>
               <button
@@ -1256,6 +1276,34 @@ export default function WebsiteAuthModal({
                   </button>
                 </div>
               </div>
+            ) : signupStep === 'nda' && signupUserId ? (
+              <div className="space-y-4 py-2">
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  Your teacher registration is saved in <strong>Pending Verification</strong> state.
+                  Please complete the mandatory Non-Disclosure Agreement below to submit your account
+                  for Admin verification.
+                </div>
+                <EmbeddedNDAModal
+                  isOpen={true}
+                  userId={signupUserId}
+                  defaultLegalName={signupTeacherName}
+                  documents={teacherNdaDocs}
+                  allowClose={true}
+                  onClose={() => setSignupStep('complete')}
+                  onSignedAll={() => {
+                    setTeacherNdaSigned(true)
+                    setSignupStep('complete')
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSignupStep('complete')}
+                  className="w-full"
+                >
+                  Continue
+                </Button>
+              </div>
             ) : (
               /* ── Complete step ────────────────────────────────────────────── */
               <div className="flex flex-col items-center gap-4 py-2">
@@ -1263,10 +1311,15 @@ export default function WebsiteAuthModal({
                   <CheckCircleIcon className="h-10 w-10 text-green-500" />
                 </div>
                 <div className="text-center space-y-1.5">
-                  <h4 className="text-lg font-bold text-gray-800">Registration Submitted!</h4>
+                  <h4 className="text-lg font-bold text-gray-800">
+                    {signupRole === 'teacher' && teacherNdaSigned
+                      ? 'NDA Received & Registration Submitted!'
+                      : 'Registration Submitted!'}
+                  </h4>
                   <p className="text-sm text-gray-600">
-                    Your account is pending admin approval. You'll receive an email once it's
-                    activated.
+                    {signupRole === 'teacher' && teacherNdaSigned
+                      ? 'Your NDA has been received. Account is awaiting Admin verification.'
+                      : "Your account is pending admin approval. You'll receive an email once it's activated."}
                   </p>
                   {signupRole === 'parent' &&
                     addedChildren.length > 0 &&

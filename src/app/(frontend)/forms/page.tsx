@@ -2,24 +2,32 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { Metadata } from 'next'
 
+export const dynamic = 'force-dynamic'
+
 export const metadata: Metadata = {
   title: 'Forms',
 }
 
 async function Forms() {
-  const payload = await getPayload({ config: configPromise })
+  let forms: Array<{ title: string; link: string }> = []
+  try {
+    const payload = await getPayload({ config: configPromise })
 
-  const result = await payload.find({
-    collection: 'formLinks',
-    pagination: false,
-  })
+    const result = await payload.find({
+      collection: 'formLinks',
+      pagination: false,
+    })
+    forms = result.docs as typeof forms
+  } catch (error) {
+    console.error('Error fetching forms from Payload:', error)
+  }
 
   return (
     <div className="container max-w-5xl p-4 lg:p-8 pt-16">
       <div className="bg-white flex flex-col gap-4 rounded-3xl p-4 lg:p-8">
         <h2 className="lg:text-4xl text-2xl font-bold text-center">Forms</h2>
         <div className="grid grid-cols-1 gap-4">
-          {result.docs.map((form, i) => (
+          {forms.map((form, i) => (
             <a
               key={i}
               href={form.link}
