@@ -8,13 +8,20 @@ export const metadata: Metadata = {
 }
 
 async function Membership() {
-  const payload = await getPayload({ config: configPromise })
+  let memberships: any[] = []
+  try {
+    const payload = await getPayload({ config: configPromise })
 
-  const result = await payload.find({
-    collection: 'membership',
-    pagination: false,
-    sort: '-created_at',
-  })
+    const result = await payload.find({
+      collection: 'membership',
+      pagination: false,
+      sort: '-created_at',
+    })
+
+    memberships = result.docs || []
+  } catch (error) {
+    console.error('Error fetching memberships from Payload, using fallback:', error)
+  }
 
   return (
     <div className="flex justify-center flex-col gap-16 items-center pb-16 pt-16 lg:pt-0">
@@ -26,7 +33,7 @@ async function Membership() {
           Join eYogi and make a difference in the community. Select a membership type to learn more.
         </p>
       </div>
-      <Content memberships={result.docs} />
+      <Content memberships={memberships} />
     </div>
   )
 }
