@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eYogi Gurukul | Rooted in Wisdom. Ready for the World.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+ --navy:#102d50;--navy2:#17395f;--gold:#f4b638;--saffron:#e99a25;
+ --cream:#fff8ec;--cream2:#f8eedf;--ink:#172b46;--muted:#53647a;
+ --line:#e6cfaa;--white:#fff;--shadow:0 10px 28px rgba(20,40,65,.13);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;color:var(--ink);font-family:"DM Sans",Arial,sans-serif;background:var(--cream)}
+a{text-decoration:none;color:inherit}
+img{max-width:100%;display:block}
+.container{width:min(1200px,calc(100% - 48px));margin:auto}
+h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
+.site-header{height:76px;position:fixed;top:0;left:0;right:0;z-index:40;transition:background-color .25s ease,backdrop-filter .25s ease,box-shadow .25s ease,border-color .25s ease;border-bottom:1px solid transparent}
+.site-header.scrolled{background:rgba(255,248,236,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom-color:rgba(230,207,170,.6);box-shadow:0 6px 22px rgba(16,45,80,.07)}
+.nav{height:100%;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;white-space:nowrap;flex-shrink:0}
+.brand-logo{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#fff;padding:2px;flex-shrink:0;box-shadow:0 3px 10px rgba(16,45,80,.15);border:1px solid rgba(230,207,170,.7)}
+.brand-name{font:700 24px "Playfair Display",Georgia,serif;letter-spacing:-.4px;color:var(--navy)}
+.nav-links{position:relative;display:inline-flex;align-items:center;gap:4px;padding:5px 6px;border-radius:9999px;background:linear-gradient(180deg,rgba(255,255,255,.74) 0%,rgba(255,255,255,.44) 100%);backdrop-filter:blur(22px) saturate(185%);-webkit-backdrop-filter:blur(22px) saturate(185%);border:1px solid rgba(255,255,255,.80);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.92),inset 0 -1px 2px rgba(16,45,80,.08),0 8px 24px rgba(16,45,80,.10);font-size:12px;font-weight:700}
+.nav-glider{position:absolute;top:5px;left:0;height:calc(100% - 10px);border-radius:9999px;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(32,71,120,.88) 0%,rgba(16,45,80,.95) 100%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.35),0 4px 12px rgba(16,45,80,.26);transition:transform .38s cubic-bezier(.22,1,.36,1),width .38s cubic-bezier(.22,1,.36,1),opacity .25s ease}
+.nav-links a{position:relative;z-index:1;white-space:nowrap;padding:7px 13px;border-radius:9999px;color:var(--navy);transition:color .25s ease,transform .2s ease}
+.nav-links a:hover{color:#b95d10}
+.nav-links:not(.hovering) a.active,.nav-links a.preview-active{color:#fff}
+.nav-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.nav-donate,.nav-cta{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(180deg,rgba(255,222,122,.90) 0%,rgba(244,182,56,.82) 52%,rgba(233,154,37,.90) 100%);backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);color:#142544;border:1px solid rgba(255,255,255,.78);border-radius:9999px;padding:10px 18px;font-size:12px;font-weight:800;white-space:nowrap;box-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.92),inset 0 -1.5px 2px rgba(168,85,16,.18),0 8px 20px rgba(233,154,37,.28);transition:transform .18s,filter .18s,box-shadow .18s}
+.nav-donate:hover,.nav-cta:hover{transform:translateY(-1.5px);filter:brightness(1.04);box-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.95),0 10px 24px rgba(233,154,37,.36)}
+.mobile-nav-actions{display:none}
+.menu{display:none;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.46));backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.85);border-radius:9999px;width:42px;height:42px;color:var(--navy);font-size:20px;box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 6px 16px rgba(16,45,80,.10);cursor:pointer}
+.hero{background:linear-gradient(180deg,#fff9ef 0%,var(--cream) 78%,#faf1e2 100%);min-height:500px;padding-top:76px;display:grid;grid-template-columns:48% 52%;overflow:hidden;position:relative}
+.hero-ornaments{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.ornament-mandala{position:absolute;top:-54px;left:-68px;width:360px;height:360px;color:#b8761c;opacity:.10}
+.ornament-lotus{position:absolute;bottom:14px;left:36%;width:185px;height:185px;color:#c9821e;opacity:.12}
+.ornament-lotus-left{position:absolute;bottom:-12px;left:18px;width:130px;height:130px;color:#102d50;opacity:.075}
+.hero-copy{padding:36px 18px 46px max(24px,calc((100vw - 1200px)/2));align-self:center;position:relative;z-index:2}
+.hero h1{font-size:clamp(30px,3.25vw,48px);line-height:1.06;letter-spacing:-1.2px;color:var(--navy);margin:0 0 15px}
+.hero-title-line{display:block;color:var(--navy);white-space:nowrap}
+.hero-title-accent{display:block;color:#df7928;white-space:nowrap}
+.hero-copy p{font-size:16.5px;line-height:1.48;max-width:490px;margin:0 0 22px;color:#243b57}
+.actions{display:flex;gap:12px;flex-wrap:wrap}
+.hero-stats{display:flex;align-items:center;flex-wrap:wrap;gap:22px;margin-top:26px}
+.hero-stat{display:flex;align-items:center;gap:10px;position:relative}
+.hero-stat+.hero-stat:before{content:"";width:1px;height:28px;background:rgba(16,45,80,.16);margin-right:10px}
+.hero-stat-icon{color:#df7928;display:flex;align-items:center;flex-shrink:0}
+.hero-stat-icon svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hero-stat strong{display:block;font:700 22px/1.05 "Playfair Display",Georgia,serif;color:var(--navy)}
+.hero-stat span{display:block;font-size:11.5px;font-weight:600;color:var(--muted);line-height:1.25}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:13px 22px;border-radius:9999px;font-size:13px;font-weight:800;backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);transition:transform .2s,filter .2s,box-shadow .2s;cursor:pointer}
+.btn-primary{background:linear-gradient(180deg,rgba(255,222,122,.90) 0%,rgba(244,182,56,.84) 52%,rgba(233,154,37,.92) 100%);border:1px solid rgba(255,255,255,.78);color:#142544;box-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.92),inset 0 -1.5px 2px rgba(168,85,16,.18),0 8px 22px rgba(233,154,37,.28)}
+.btn-outline{background:linear-gradient(180deg,rgba(255,255,255,.72) 0%,rgba(255,248,236,.44) 100%);border:1px solid rgba(255,255,255,.82);color:var(--navy);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.92),inset 0 -1px 2px rgba(16,45,80,.08),0 8px 20px rgba(16,45,80,.10)}
+.btn:hover{transform:translateY(-2px);filter:brightness(1.04)}
+.hero-image{min-height:424px;margin-top:-76px;height:calc(100% + 76px);position:relative;background:url("images/matched/hero-youth.jpg") center 24%/cover no-repeat}
+.hero-image:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--cream) 0%,rgba(255,248,236,.94) 10%,rgba(255,248,236,.58) 26%,rgba(255,248,236,.14) 48%,rgba(255,248,236,0) 68%)}
+.hero-image:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,249,239,.62) 0%,rgba(255,248,236,.14) 16%,rgba(255,248,236,0) 35%,rgba(250,241,226,0) 76%,#faf1e2 100%)}
+.pillars{background:linear-gradient(180deg,#faf1e2 0%,#f8eedf 46%,#fdf9f2 100%);padding:12px 0 18px;position:relative;z-index:3}
+.pillar-row{display:grid;grid-template-columns:repeat(4,1fr);min-height:86px;align-items:center;border-radius:22px;background:linear-gradient(180deg,rgba(255,253,249,.78) 0%,rgba(248,238,223,.54) 100%);backdrop-filter:blur(22px) saturate(185%);-webkit-backdrop-filter:blur(22px) saturate(185%);border:1px solid rgba(255,255,255,.86);box-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.95),inset 0 -1px 2px rgba(16,45,80,.06),0 12px 32px rgba(16,45,80,.08)}
+.pillar{display:flex;align-items:center;justify-content:center;gap:13px;padding:15px 12px;border-right:1px solid rgba(214,179,124,.38);min-height:56px}
+.pillar:last-child{border:0}
+.pillar-icon{width:46px;height:46px;border-radius:50%;background:linear-gradient(180deg,rgba(255,222,122,.46) 0%,rgba(244,182,56,.22) 100%);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.86);box-shadow:inset 0 1px 1px rgba(255,255,255,.92),0 4px 12px rgba(220,134,30,.14);color:#c96e14;display:grid;place-items:center;flex-shrink:0}
+.pillar-icon svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.pillar strong{display:block;font:700 16px/1.2 "Playfair Display",Georgia,serif;color:var(--navy)}
+.pathways{padding:30px 0 42px;background:linear-gradient(180deg,#fdf9f2 0%,#ffffff 24%,#ffffff 76%,#fff8ec 100%)}
+.path-layout{display:grid;grid-template-columns:1.85fr 1fr;gap:22px;align-items:stretch}
+.path-left{display:flex;flex-direction:column;justify-content:flex-end}
+.section-title{text-align:center;color:var(--navy);font:700 26px "Playfair Display",Georgia,serif;margin:0 0 18px;display:flex;align-items:center;justify-content:center;gap:13px}
+.section-title:before,.section-title:after{content:"";width:56px;height:1px;background:#df8b26}
+.course-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.course{height:178px;position:relative;border-radius:16px;overflow:hidden;background:#d8c6a9;border:1.5px solid rgba(255,255,255,.82);box-shadow:inset 0 1px 1.5px rgba(255,255,255,.8),0 12px 26px rgba(16,45,80,.13);padding:0;text-align:left;font-family:inherit;width:100%;display:block;transition:transform .25s ease,box-shadow .25s ease}
+.course:hover{transform:translateY(-4px);box-shadow:inset 0 1px 1.5px rgba(255,255,255,.9),0 18px 34px rgba(16,45,80,.18)}
+.course img{width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
+.course:hover img{transform:scale(1.06)}
+.course:after{content:"";position:absolute;left:0;right:0;bottom:0;height:58px;background:linear-gradient(180deg,rgba(16,45,80,.26) 0%,rgba(16,45,80,.84) 100%);backdrop-filter:blur(8px) saturate(155%);-webkit-backdrop-filter:blur(8px) saturate(155%);border-top:1px solid rgba(255,255,255,.28)}
+.course h3{position:absolute;z-index:1;left:13px;right:40px;bottom:13px;color:#fff;font-size:15px;line-height:1.15;margin:0;text-shadow:0 1px 3px rgba(0,0,0,.35)}
+.arrow{position:absolute;z-index:2;right:10px;bottom:15px;width:27px;height:27px;background:linear-gradient(180deg,rgba(255,255,255,.36),rgba(255,255,255,.16));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.78);border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px;box-shadow:inset 0 1px 1px rgba(255,255,255,.6)}
+.youth-panel,.stories-panel{border-radius:18px;overflow:hidden;height:100%;min-height:224px;padding:24px 22px;background:linear-gradient(90deg,rgba(242,244,222,.90) 0%,rgba(242,244,222,.72) 52%,rgba(242,244,222,.12) 100%),url("images/matched/beyond-academics.jpg") right center/cover no-repeat;backdrop-filter:blur(18px) saturate(175%);-webkit-backdrop-filter:blur(18px) saturate(175%);border:1.5px solid rgba(255,255,255,.86);box-shadow:inset 0 1.5px 1.5px rgba(255,255,255,.94),0 16px 36px rgba(16,45,80,.11);display:flex;flex-direction:column;justify-content:center;position:relative}
+.stories-panel{background:linear-gradient(135deg,rgba(255,250,242,.86) 0%,rgba(248,238,223,.72) 60%,rgba(255,240,214,.84) 100%);border:1.5px solid rgba(255,255,255,.86)}
+.youth-panel h3,.stories-panel h3{font-size:21px;line-height:1.18;color:#17283d;margin:0 0 11px;max-width:260px}
+.youth-panel p,.stories-panel p{font-size:13px;line-height:1.45;color:#26384d;margin:0 0 16px;max-width:248px}
+.small-btn{align-self:flex-start;border-radius:9999px;background:linear-gradient(180deg,rgba(32,71,120,.88) 0%,rgba(16,45,80,.94) 100%);backdrop-filter:blur(16px) saturate(170%);-webkit-backdrop-filter:blur(16px) saturate(170%);border:1px solid rgba(255,255,255,.32);color:#fff;padding:10px 18px;font-size:12px;font-weight:700;box-shadow:inset 0 1px 1px rgba(255,255,255,.35),0 6px 16px rgba(16,45,80,.20);transition:transform .18s,filter .18s;cursor:pointer}
+.small-btn:hover{transform:translateY(-1.5px);filter:brightness(1.06)}
+.gurukul{background:linear-gradient(180deg,#fff8ec 0%,#fff8ec 76%,#ffffff 100%);min-height:245px;display:grid;grid-template-columns:1fr 1fr;align-items:center;overflow:hidden}
+.gurukul-copy{padding:34px 24px 34px max(24px,calc((100vw - 1200px)/2))}
+.gurukul h2{font-size:30px;color:var(--navy);margin:0 0 8px}
+.gurukul p{font-size:14px;line-height:1.5;color:#2c4058;max-width:480px;margin:0 0 16px}
+.gurukul .btn{font-size:12px;padding:10px 18px}
+.gurukul-image{height:100%;min-height:245px;background:linear-gradient(180deg,#fff8ec 0%,rgba(255,248,236,0) 18%,rgba(255,255,255,0) 80%,#ffffff 100%),linear-gradient(90deg,var(--cream) 0%,rgba(255,248,236,0) 24%),url("images/matched/gurukul-reimagined.jpg") right center/cover no-repeat}
+.stories{padding:32px 0 40px;background:linear-gradient(180deg,#ffffff 0%,#fffcf7 65%,#fff8ec 100%)}
+.story-card{cursor:pointer}
+.story-card img{object-position:center 20%}
+.story-card h3{bottom:10px}
+.story-meta{position:absolute;z-index:2;left:13px;top:11px;padding:4px 10px;border-radius:9999px;background:rgba(255,255,255,.78);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.85);color:var(--navy);font-size:10.5px;font-weight:700}
+.story-card h3 span{display:block;font:500 11.5px "DM Sans",Arial,sans-serif;color:rgba(255,248,236,.88);margin-top:3px}
+.donate-band{background:linear-gradient(180deg,#fff8ec 0%,#faf4e8 60%,#f3eadb 100%);padding:34px 0 44px}
+.donate-card{background:linear-gradient(135deg,rgba(255,255,255,.86),rgba(255,248,236,.90));backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.85);border-radius:16px;padding:24px 28px;display:grid;grid-template-columns:1.35fr 1fr;gap:24px;align-items:center;box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 12px 28px rgba(20,40,65,.08)}
+.donate-eyebrow{display:inline-block;padding:4px 12px;border-radius:9999px;background:var(--cream2);border:1px solid var(--line);color:#a85510;font-size:11px;font-weight:700;letter-spacing:.3px;margin-bottom:8px}
+.donate-card h2{font-size:26px;color:var(--navy);margin:0 0 6px}
+.donate-card p{font-size:14px;line-height:1.5;color:#2c4058;margin:0}
+.donate-controls{display:flex;flex-direction:column;gap:12px;align-items:flex-end}
+.donate-amounts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.amt-pill{padding:8px 14px;border-radius:9999px;border:1px solid rgba(255,255,255,.8);background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(248,238,223,.52));backdrop-filter:blur(12px);color:var(--navy);font:700 12px "DM Sans",Arial,sans-serif;box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 3px 10px rgba(16,45,80,.07);cursor:pointer;transition:.18s}
+.amt-pill:hover,.amt-pill.active{background:linear-gradient(180deg,rgba(32,71,120,.88),rgba(16,45,80,.94));border-color:rgba(255,255,255,.32);color:#fff}
+.site-footer{background:linear-gradient(180deg,#102d50 0%,#0b223e 28%,#08192e 100%);color:#d9e2ec;padding:42px 0 22px;font-size:13px;position:relative}
+.site-footer:before{content:"";position:absolute;top:0;left:0;right:0;height:28px;background:linear-gradient(180deg,rgba(243,234,219,.20) 0%,rgba(16,45,80,0) 100%);pointer-events:none}
+.footer-grid{display:grid;grid-template-columns:1.45fr 1fr 1fr 1.2fr;gap:28px;padding-bottom:26px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left}
+.footer-brand{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.footer-logo{width:48px;height:48px;border-radius:50%;background:#fff;padding:2px;object-fit:cover;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.footer-title{font:700 22px/1.1 "Playfair Display",Georgia,serif;color:#fff}
+.footer-tag{display:block;font-size:11px;font-weight:700;color:var(--gold);margin-top:2px;letter-spacing:.3px}
+.footer-desc{font-size:12.5px;line-height:1.55;color:#b8c7d9;margin:0;max-width:300px}
+.site-footer h4{font:700 13px "DM Sans",Arial,sans-serif;text-transform:uppercase;letter-spacing:.6px;color:var(--gold);margin:0 0 12px}
+.footer-links{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:#d5e0ec}
+.footer-links a:hover{color:var(--gold)}
+.footer-donate-box{background:rgba(255,255,255,.05);border:1px solid rgba(244,182,56,.28);border-radius:14px;padding:15px}
+.footer-donate-box p{font-size:12px;line-height:1.45;color:#c9d6e5;margin:0 0 12px}
+.footer-donate-btn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(180deg,rgba(255,222,122,.92) 0%,rgba(244,182,56,.86) 52%,rgba(233,154,37,.92) 100%);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.72);color:#142544;padding:10px 18px;border-radius:9999px;font-size:12px;font-weight:800;box-shadow:inset 0 1px 1px rgba(255,255,255,.85),0 6px 18px rgba(233,154,37,.28)}
+.story-modal{position:fixed;inset:0;z-index:150;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(11,34,62,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.story-modal.open{display:flex}
+.story-modal-card{width:min(520px,100%);border-radius:20px;overflow:hidden;background:linear-gradient(180deg,rgba(255,253,249,.94) 0%,rgba(255,248,236,.92) 100%);backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1.5px 1px rgba(255,255,255,.95),0 24px 64px rgba(11,34,62,.28)}
+.story-modal-head{padding:18px 22px;background:rgba(255,248,236,.85);border-bottom:1px solid rgba(230,207,170,.65);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.story-modal-head h3{margin:0;font-size:21px;color:var(--navy)}
+.story-modal-close{width:34px;height:34px;border-radius:50%;border:1px solid rgba(230,207,170,.8);background:rgba(255,255,255,.78);color:var(--navy);font-size:18px;cursor:pointer}
+.story-modal-body{padding:22px;font-size:14.5px;line-height:1.6;color:var(--ink)}
+.story-modal-quote{margin:0 0 14px;padding-left:14px;border-left:3px solid var(--gold);font-style:italic}
+.story-modal-foot{padding:14px 22px;border-top:1px solid rgba(230,207,170,.55);display:flex;justify-content:flex-end;gap:10px}
+.footer-bottom{padding-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:#9fb2c8}
+@media(max-width:1120px){
+ .nav-links{gap:2px;padding:4px;font-size:11px}.nav-links a{padding:6px 9px}.nav-donate,.nav-cta{padding:9px 14px;font-size:11px}.brand-name{font-size:21px}
+ .hero{grid-template-columns:50% 50%}.hero-copy{padding-left:24px}
+ .hero-stats{gap:16px}.hero-stat+.hero-stat:before{margin-right:4px}
+ .path-layout{grid-template-columns:1fr}.youth-panel,.stories-panel{min-height:170px}
+ .donate-card{grid-template-columns:1fr}.donate-controls{align-items:flex-start}.donate-amounts{justify-content:flex-start}
+ .footer-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:860px){
+ .container{width:calc(100% - 32px)}
+ .site-header{height:68px}.nav{height:68px}.menu{display:grid;place-items:center}
+ .nav-links{display:none;position:absolute;top:68px;left:12px;right:12px;background:linear-gradient(180deg,rgba(255,253,249,.94),rgba(255,248,236,.92));backdrop-filter:blur(22px);border-radius:20px;padding:14px;flex-direction:column;align-items:stretch;gap:6px;font-size:14px;box-shadow:0 16px 32px rgba(16,45,80,.18);animation:drawerSlide .24s cubic-bezier(.22,1,.36,1)}
+ .nav-glider{display:none}
+ .nav-links a{padding:10px 14px}
+ .nav-links a.active{background:linear-gradient(180deg,rgba(32,71,120,.88),rgba(16,45,80,.95));color:#fff}
+ @keyframes drawerSlide{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+ .nav-links.open{display:flex}.nav-actions{display:none}
+ .mobile-nav-actions{display:flex;gap:8px;padding-top:8px;margin-top:4px;border-top:1px solid var(--line)}
+ .mobile-nav-actions a{flex:1;text-align:center}
+ .hero{grid-template-columns:1fr;position:relative;min-height:660px;padding-top:68px}
+ .hero-copy{padding:26px 24px 275px;grid-row:1}
+ .hero h1{font-size:36px}
+ .hero-copy p{font-size:15px}
+ .hero-stats{gap:14px;margin-top:20px}
+ .hero-stat+.hero-stat:before{display:none}
+ .hero-image{position:absolute;left:0;right:0;bottom:0;height:275px;min-height:0;margin-top:0;background-position:center 36%}
+ .hero-image:before{background:linear-gradient(180deg,var(--cream) 0%,rgba(255,248,236,.90) 18%,rgba(255,248,236,.32) 48%,rgba(255,248,236,0) 75%)}
+ .hero-image:after{background:linear-gradient(180deg,transparent 70%,#faf1e2 100%)}
+ .pillar-row{grid-template-columns:1fr 1fr}
+ .pillar{justify-content:flex-start;padding:15px 7px;border-bottom:1px solid rgba(214,179,124,.35)}
+ .pillar:nth-child(2){border-right:0}.pillar:nth-child(3),.pillar:nth-child(4){border-bottom:0}
+ .pillar strong{font-size:14px}.pillar-icon{width:38px;height:38px}
+ .pathways{padding:27px 0 34px}.section-title{font-size:23px;margin-bottom:16px}
+ .course-grid{grid-template-columns:repeat(2,1fr)}
+ .course{height:160px}
+ .gurukul{grid-template-columns:1fr}
+ .gurukul-copy{padding:30px 24px}
+ .gurukul-image{grid-row:1;min-height:210px}
+ .footer-grid{grid-template-columns:1fr}
+}
+@media(max-width:440px){.hero h1{font-size:31px}.hero-title-line,.hero-title-accent{white-space:normal}.actions{align-items:stretch;flex-direction:column}.btn{justify-content:center}.course{height:145px}}
+</style>
+</head>
+<body>
+<header class="site-header" id="siteHeader">
+ <div class="container nav">
+  <a class="brand" href="#home"><img class="brand-logo" src="eyogiTextLess.png" alt="eYogi gurukul logo"><span class="brand-name">eYogi gurukul</span></a>
+  <nav class="nav-links" id="navLinks" aria-label="Primary navigation">
+   <span class="nav-glider" id="navGlider" aria-hidden="true"></span>
+   <a class="active" href="#vision">Our Vision</a><a href="#pathways">Learning Pathways</a><a href="#youth">Youth Development</a><a href="#impact">Our Impact</a><a href="#contact">Get Involved</a>
+   <div class="mobile-nav-actions">
+    <a class="nav-donate" href="#donate">Donate</a>
+    <a class="nav-cta" href="#pathways">Join Course →</a>
+   </div>
+  </nav>
+  <div class="nav-actions">
+   <a class="nav-donate" href="#donate">Donate</a>
+   <a class="nav-cta" href="#pathways">Join Course →</a>
+  </div>
+  <button class="menu" id="menuBtn" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+ </div>
+</header>
+<main id="home">
+ <section class="hero">
+  <div class="hero-ornaments" aria-hidden="true">
+   <svg class="ornament-mandala" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="1.2">
+    <circle cx="100" cy="100" r="88" stroke-dasharray="4 4"/><circle cx="100" cy="100" r="68"/><circle cx="100" cy="100" r="46" stroke-dasharray="3 3"/><circle cx="100" cy="100" r="24"/>
+    <path d="M100 12c14 26 14 50 0 76-14-26-14-50 0-76Z"/><path d="M100 112c14 26 14 50 0 76-14-26-14-50 0-76Z"/>
+    <path d="M12 100c26-14 50-14 76 0-26 14-50 14-76 0Z"/><path d="M112 100c26-14 50-14 76 0-26 14-50 14-76 0Z"/>
+    <path d="M38 38c28 8 44 24 52 52-28-8-44-24-52-52Z"/><path d="M162 162c-28-8-44-24-52-52 28 8 44 24 52 52Z"/>
+    <path d="M162 38c-8 28-24 44-52 52 8-28 24-44 52-52Z"/><path d="M38 162c8-28 24-44 52-52-8 28-24 44-52 52Z"/>
+   </svg>
+   <!-- @tabler/icons-react IconFlower (MIT) -->
+   <svg class="ornament-lotus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/>
+    <path d="M12 2a3 3 0 0 1 3 3c0 .562 -.259 1.442 -.776 2.64l-.724 1.36l1.76 -1.893c.499 -.6 .922 -1 1.27 -1.205a2.968 2.968 0 0 1 4.07 1.099a3.011 3.011 0 0 1 -1.09 4.098c-.374 .217 -.99 .396 -1.846 .535l-2.664 .366l2.4 .326c1 .145 1.698 .337 2.11 .576a3.011 3.011 0 0 1 1.09 4.098a2.968 2.968 0 0 1 -4.07 1.098c-.348 -.202 -.771 -.604 -1.27 -1.205l-1.76 -1.893l.724 1.36c.516 1.199 .776 2.079 .776 2.64a3 3 0 0 1 -6 0c0 -.562 .259 -1.442 .776 -2.64l.724 -1.36l-1.76 1.893c-.499 .601 -.922 1 -1.27 1.205a2.968 2.968 0 0 1 -4.07 -1.098a3.011 3.011 0 0 1 1.09 -4.098c.374 -.218 .99 -.396 1.846 -.536l2.664 -.366l-2.4 -.325c-1 -.145 -1.698 -.337 -2.11 -.576a3.011 3.011 0 0 1 -1.09 -4.099a2.968 2.968 0 0 1 4.07 -1.099c.348 .203 .771 .604 1.27 1.205l1.76 1.894c-1 -2.292 -1.5 -3.625 -1.5 -4a3 3 0 0 1 3 -3z"/>
+   </svg>
+   <!-- lucide-react Flower2 (ISC) -->
+   <svg class="ornament-lotus-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"/>
+    <circle cx="12" cy="8" r="2"/>
+    <path d="M12 10v12"/>
+    <path d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5Z"/>
+    <path d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5Z"/>
+   </svg>
+  </div>
+  <div class="hero-copy">
+   <h1><span class="hero-title-line">Rooted in Wisdom.</span><span class="hero-title-accent">Ready for the World.</span></h1>
+   <p>Nurturing curious minds, strong values and confident young leaders through the timeless wisdom of Indian Knowledge Systems.</p>
+   <div class="actions"><a class="btn btn-primary" href="#pathways">Explore Learning →</a><a class="btn btn-outline" href="#vision">Discover Our Gurukul →</a></div>
+   <div class="hero-stats" id="impact" aria-label="eYogi gurukul impact summary">
+    <div class="hero-stat"><span class="hero-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-3.5"/><path d="M22 10v5"/></svg></span><div><strong>1,000+</strong><span>Learners</span></div></div>
+    <div class="hero-stat"><span class="hero-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8"/><path d="M8 11h6"/></svg></span><div><strong>30+</strong><span>Courses</span></div></div>
+    <div class="hero-stat"><span class="hero-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="m12 13 .9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3L12 13Z"/></svg></span><div><strong>Since 2018</strong><span>Learning Community</span></div></div>
+   </div>
+  </div>
+  <div class="hero-image" role="img" aria-label="Young learners studying together"></div>
+ </section>
+ <section class="pillars" aria-label="Gurukul learning pillars"><div class="container pillar-row">
+  <div class="pillar"><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v17H4.5A2.5 2.5 0 0 0 2 22V5.5Z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v17h7.5A2.5 2.5 0 0 1 22 22V5.5Z"/><path d="M5.5 7.5h3.5"/><path d="M5.5 11h3.5"/><path d="M15 7.5h3.5"/><path d="M15 11h3.5"/></svg></span><span><strong>Wisdom &amp;<br>Philosophy</strong></span></div>
+  <div class="pillar"><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3c2 2.8 3 5.5 3 8a3 3 0 0 1-6 0c0-2.5 1-5.2 3-8Z"/><path d="M12 14c-2.8-1-5.4-3-7-5.8-.5 3.3.7 6.3 3.4 8"/><path d="M12 14c2.8-1 5.4-3 7-5.8.5 3.3-.7 6.3-3.4 8"/><path d="M3 15.5c2.2 2.5 5.4 3.5 9 3.5s6.8-1 9-3.5"/><path d="M7.5 20.5h9"/></svg></span><span><strong>Yoga &amp;<br>Wellbeing</strong></span></div>
+  <div class="pillar"><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.6"/><path d="M7.5 20v-2.2a4.5 4.5 0 0 1 9 0V20"/><circle cx="5.2" cy="9.5" r="2"/><path d="M2 20v-1.8a3.2 3.2 0 0 1 3.7-3.1"/><circle cx="18.8" cy="9.5" r="2"/><path d="M22 20v-1.8a3.2 3.2 0 0 0-3.7-3.1"/></svg></span><span><strong>Character &amp;<br>Leadership</strong></span></div>
+  <div class="pillar"><span class="pillar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9 12 3l9 6"/><path d="M4 9.5h16"/><path d="M6 10v8"/><path d="M10 10v8"/><path d="M14 10v8"/><path d="M18 10v8"/><path d="M3 18.5h18"/><path d="M2 21h20"/></svg></span><span><strong>Culture &amp;<br>Language</strong></span></div>
+ </div></section>
+ <section class="pathways" id="pathways"><div class="container">
+  <div class="path-layout">
+   <div class="path-left">
+    <h2 class="section-title">Our Learning Pathways</h2>
+    <div class="course-grid">
+     <a class="course" href="#contact"><img src="images/matched/pathway-iks.jpg" alt="Indian knowledge manuscripts"><h3>Indian Knowledge<br>Systems</h3><span class="arrow">→</span></a>
+     <a class="course" href="#contact"><img src="images/matched/pathway-yoga.jpg" alt="Meditation at sunrise"><h3>Yoga &amp;<br>Mindfulness</h3><span class="arrow">→</span></a>
+     <a class="course" href="#contact"><img src="images/matched/pathway-sanskrit.jpg" alt="Books and learning"><h3>Sanskrit &amp;<br>Sacred Texts</h3><span class="arrow">→</span></a>
+     <a class="course" href="#contact"><img src="images/matched/pathway-itihasa.jpg" alt="Traditional Indian culture"><h3>Itihasa &amp;<br>Stories</h3><span class="arrow">→</span></a>
+    </div>
+   </div>
+   <aside class="youth-panel" id="youth"><h3>Beyond Academics:<br>Building Life Skills for Life</h3><p>Interactive programmes to help our youth grow with confidence, compassion and purpose.</p><a class="small-btn" href="#contact">Learn More →</a></aside>
+  </div>
+ </div></section>
+ <section class="gurukul" id="vision">
+  <div class="gurukul-copy"><h2>The Gurukul, Reimagined</h2><p>A unique blend of timeless teacher-guided learning with modern online and in-person education, for today's global citizens.</p><a class="btn btn-outline" href="#contact">Be Part of Our Journey →</a></div>
+  <div class="gurukul-image" role="img" aria-label="Peaceful sunrise landscape representing reflection and learning"></div>
+ </section>
+ <section class="stories" id="stories"><div class="container">
+  <div class="path-layout">
+   <div class="path-left">
+    <h2 class="section-title">Our Success Stories</h2>
+    <div class="course-grid">
+     <button type="button" class="course story-card" data-title="Aoife, Age 14 · Dublin" data-quote="Presenting Sanskrit wisdom alongside modern ethics helped me lose my stage fright and lead our school debate club with calm confidence."><img src="images/matched/story-2.jpg" alt="Teen learners collaborating with confidence"><span class="story-meta">Dublin</span><h3>Confident Speaker<span>Aoife · Age 14</span></h3><span class="arrow">→</span></button>
+     <button type="button" class="course story-card" data-title="Rohan, Age 16 · Cork" data-quote="Five minutes of breathwork and mindfulness before exams transformed my stress into clear focus throughout the Leaving Cert year."><img src="images/matched/story-3.jpg" alt="Mindful youth smiling together"><span class="story-meta">Cork</span><h3>Mindful Focus<span>Rohan · Age 16</span></h3><span class="arrow">→</span></button>
+     <button type="button" class="course story-card" data-title="Niamh &amp; Family · Online" data-quote="We loved how universal and welcoming eYogi gurukul feels—our children explore deep Indian philosophy while feeling rooted in everyday life."><img src="images/matched/story-1.jpg" alt="Mentored outdoor gurukul circle"><span class="story-meta">Online</span><h3>Rooted Values<span>Niamh · Parent</span></h3><span class="arrow">→</span></button>
+     <button type="button" class="course story-card" data-title="Cian, Age 15 · Galway" data-quote="Working on community leadership projects taught me empathy, active listening, and how timeless wisdom solves real modern challenges."><img src="images/matched/story-4.jpg" alt="Young team celebrating on hillside"><span class="story-meta">Galway</span><h3>Youth Leadership<span>Cian · Age 15</span></h3><span class="arrow">→</span></button>
+    </div>
+   </div>
+   <aside class="stories-panel"><h3>Real Voices:<br>Transformations Beyond Grades</h3><p>Hear how young learners and parents across Ireland and globally build calm resilience, confidence, and strong character.</p><button type="button" class="small-btn" id="openStoriesModalBtn">Read Story Highlights →</button></aside>
+  </div>
+ </div></section>
+ <section class="donate-band" id="donate"><div class="container">
+  <div class="donate-card">
+   <div>
+    <span class="donate-eyebrow">Support Our Charitable Mission</span>
+    <h2>Invest in Confident, Value-Driven Youth</h2>
+    <p>Your contribution helps eYogi gurukul sustain scholarships, youth mindfulness workshops, and accessible Indian Knowledge Systems programmes for learners worldwide.</p>
+   </div>
+   <div class="donate-controls">
+    <div class="donate-amounts" role="group" aria-label="Suggested donation amounts">
+     <button type="button" class="amt-pill">€25</button>
+     <button type="button" class="amt-pill active">€50</button>
+     <button type="button" class="amt-pill">€100</button>
+     <button type="button" class="amt-pill">Custom</button>
+    </div>
+    <a class="btn btn-primary" href="#contact">Support with a Donation →</a>
+   </div>
+  </div>
+ </div></section>
+</main>
+<footer class="site-footer" id="contact"><div class="container">
+ <div class="footer-grid">
+  <div>
+   <div class="footer-brand">
+    <img class="footer-logo" src="eyogiTextLess.png" alt="eYogi gurukul logo">
+    <div><span class="footer-title">eYogi gurukul</span><span class="footer-tag">~ Spirituality and Science ~</span></div>
+   </div>
+   <p class="footer-desc">Nurturing curious minds, emotional resilience, and global citizenship through Indian Knowledge Systems and modern education since 2018.</p>
+  </div>
+  <div>
+   <h4>Explore</h4>
+   <ul class="footer-links">
+    <li><a href="#vision">Our Vision</a></li>
+    <li><a href="#pathways">Learning Pathways</a></li>
+    <li><a href="#youth">Youth Development</a></li>
+    <li><a href="#impact">Our Impact</a></li>
+   </ul>
+  </div>
+  <div>
+   <h4>Community &amp; Trust</h4>
+   <ul class="footer-links">
+    <li><a href="#pathways">Courses &amp; Gurukuls</a></li>
+    <li><a href="#vision">Become a Member</a></li>
+    <li><a href="#contact">Safeguarding &amp; Policies</a></li>
+    <li><a href="#contact">FAQs &amp; Privacy Policy</a></li>
+   </ul>
+  </div>
+  <div class="footer-donate-box">
+   <h4>Empower Learners</h4>
+   <p>Support youth programmes, educator outreach, and community workshops with an instant charitable receipt.</p>
+   <a class="footer-donate-btn" href="#donate">Donate Now →</a>
+  </div>
+ </div>
+ <div class="footer-bottom">
+  <span>© 2026 eYogi gurukul · Learn · Practise · Transform</span>
+  <span>WhatsApp Support: +353 89 4378148</span>
+ </div>
+</div></footer>
+<div class="story-modal" id="storyModal" role="dialog" aria-modal="true" aria-labelledby="storyModalTitle">
+ <div class="story-modal-card">
+  <div class="story-modal-head">
+   <h3 id="storyModalTitle">Real Voices · eYogi gurukul</h3>
+   <button type="button" class="story-modal-close" id="closeStoryModal" aria-label="Close modal">×</button>
+  </div>
+  <div class="story-modal-body">
+   <blockquote class="story-modal-quote" id="storyModalQuote">“Our children look forward to every weekly session — blending mindfulness, critical thinking, and joyful cultural storytelling.”</blockquote>
+   <p id="storyModalSub">Learners across our online and regional Gurukul cohorts build speaking confidence, exam composure, and lifelong ethical leadership.</p>
+  </div>
+  <div class="story-modal-foot">
+   <button type="button" class="btn btn-outline" id="dismissStoryModal">Close</button>
+   <a class="btn btn-primary" href="#pathways">Join Course →</a>
+  </div>
+ </div>
+</div>
+<script>
+const header=document.getElementById('siteHeader'),menuBtn=document.getElementById('menuBtn'),navLinks=document.getElementById('navLinks'),navGlider=document.getElementById('navGlider');
+const navItems=Array.from(navLinks.querySelectorAll('a')).filter(a=>!a.closest('.mobile-nav-actions'));
+const storyModal=document.getElementById('storyModal'),storyTitle=document.getElementById('storyModalTitle'),storyQuote=document.getElementById('storyModalQuote');
+function moveGlider(target){if(!navGlider||!target||window.innerWidth<=860)return;navGlider.style.width=target.offsetWidth+'px';navGlider.style.transform='translate3d('+target.offsetLeft+'px,0,0)';navGlider.style.opacity='1';}
+const initActive=()=>moveGlider(navLinks.querySelector('a.active')||navItems[0]);
+window.addEventListener('load',initActive);window.addEventListener('resize',initActive);requestAnimationFrame(initActive);
+navItems.forEach(a=>{
+ a.addEventListener('mouseenter',()=>{navLinks.classList.add('hovering');navItems.forEach(x=>x.classList.remove('preview-active'));a.classList.add('preview-active');moveGlider(a);});
+ a.addEventListener('click',()=>{navLinks.classList.remove('hovering');navItems.forEach(l=>l.classList.remove('active','preview-active'));a.classList.add('active');moveGlider(a);navLinks.classList.remove('open');menuBtn.setAttribute('aria-expanded','false');menuBtn.textContent='☰';});
+});
+navLinks.addEventListener('mouseleave',()=>{navLinks.classList.remove('hovering');navItems.forEach(x=>x.classList.remove('preview-active'));initActive();});
+window.addEventListener('scroll',()=>{header.classList.toggle('scrolled',window.scrollY>24);},{passive:true});
+menuBtn.addEventListener('click',()=>{const open=navLinks.classList.toggle('open');menuBtn.setAttribute('aria-expanded',String(open));menuBtn.textContent=open?'×':'☰';});
+document.querySelectorAll('.amt-pill').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.amt-pill').forEach(x=>x.classList.remove('active'));b.classList.add('active');}));
+function openStory(title,quote){storyTitle.textContent=title;storyQuote.textContent='“'+quote+'”';storyModal.classList.add('open');}
+document.querySelectorAll('.story-card').forEach(c=>c.addEventListener('click',()=>openStory(c.dataset.title,c.dataset.quote)));
+document.getElementById('openStoriesModalBtn').addEventListener('click',()=>openStory('Real Voices · eYogi gurukul','96% of parents report noticeably stronger calm, focus, and speaking confidence within the first term.'));
+[document.getElementById('closeStoryModal'),document.getElementById('dismissStoryModal')].forEach(el=>el.addEventListener('click',()=>storyModal.classList.remove('open')));
+storyModal.addEventListener('click',(e)=>{if(e.target===storyModal)storyModal.classList.remove('open');});
+</script>
+</body>
+</html>
