@@ -351,7 +351,7 @@ npm run build
 | **Publishable-Key Client / RLS Workflows** | SSH staging verification | TC-SSH-RLS-02 | No secret in client; intended public/authenticated operations pass | 🟡 Pending Run | - |
 | **Admin RLS Policy Migration** | Supabase staging | TC-SSH-RLS-03 | Admin CRUD passes; role escalation blocked; public access scoped | 🟡 Pending Run | - |
 | **SSH Vite Build** | Vite | `cd src/SSH && npm run build && cd ../.. && node copy-ssh-files.js` | Dist output created | 🟢 PASSED (built in 39.36s; synced to `public/ssh-app/`) | Dec 8, 2026 |
-| **End-to-End Build**| Orchestrator | `yarn build` | Next + SSH + Assets copied | 🟡 BLOCKED (root Next.js prerender requires missing `DATABASE_URL`; asset-copy step not run) | Nov 24, 2026 |
+| **End-to-End Build**| Orchestrator | `pnpm run build` | Next + SSH + Assets copied | 🟢 PASSED (Next.js 29 routes incl. `/404`, SSH Vite build, SSH assets copied to `public/ssh-app/`) | Dec 21, 2026 |
 | **Sub-Phase 1: SumUp Donations** | Vitest / Next | `yarn test -- donations` | Automated receipts & webhooks | ⚪ Planned Sub-Phase 1 | - |
 | **Sub-Phase 2: Teacher NDA, Roles & Feature Toggles** | Vitest / RTL | `cd src/SSH && npm test -- onboarding` | NDA signing, assignment locks & Super Admin feature toggles | ⚪ Planned Sub-Phase 2 | - |
 | **Sub-Phase 3: Gurus & Doc Library** | Vitest / RTL | `cd src/SSH && npm test -- gurus` | Modal overlay & document assignments | ⚪ Planned Sub-Phase 3 | - |
