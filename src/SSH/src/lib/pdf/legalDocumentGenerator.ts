@@ -25,7 +25,7 @@ export interface PrintableDocumentPayload {
   orgSignatureHash?: string
 }
 
-async function loadImageAsDataUrl(url: string): Promise<string | null> {
+export async function loadImageAsDataUrl(url: string): Promise<string | null> {
   if (!url) return null
   if (url.startsWith('data:')) return url
   if (typeof window === 'undefined' || typeof Image === 'undefined') return null
@@ -62,7 +62,7 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
   })
 }
 
-function hexToRgb(hex: string): [number, number, number] {
+export function hexToRgb(hex: string): [number, number, number] {
   const clean = (hex || '').replace('#', '')
   if (clean.length !== 6) return [234, 88, 12]
   const r = parseInt(clean.slice(0, 2), 16)
@@ -71,7 +71,7 @@ function hexToRgb(hex: string): [number, number, number] {
   return [Number.isNaN(r) ? 234 : r, Number.isNaN(g) ? 88 : g, Number.isNaN(b) ? 12 : b]
 }
 
-async function drawDocumentHeader(
+export async function drawDocumentHeader(
   doc: jsPDF,
   t: ReceiptTemplateData,
   logoData: string | null,
@@ -121,7 +121,7 @@ async function drawDocumentHeader(
   }
 }
 
-function drawDocumentFooter(
+export function drawDocumentFooter(
   doc: jsPDF,
   t: ReceiptTemplateData,
   pageNumber: number,

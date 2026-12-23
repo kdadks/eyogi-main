@@ -37,6 +37,10 @@ import {
   resolveMergePlaceholders,
 } from '../data/irishLawTemplates'
 import { generateBrandedDocumentPDF } from '../pdf/legalDocumentGenerator'
+import {
+  computeCourseOverviewTotals,
+  generateEnterpriseCourseOverviewPDF,
+} from '../pdf/courseOverviewPdf'
 import { validateDocumentFile, getDocumentTemplates, stripTemplateJurisdictionSuffix } from '../api/documents'
 import {
   deleteCourseMaterial,
@@ -873,5 +877,111 @@ describe('Phase 2 Modules 3, 5, 10 & Security Hardening', () => {
       root.unmount()
     })
     container.remove()
+  })
+
+  it('Module 6 / Courses Overview: computes executive totals and generates multi-page branded PDF using Receipt Management template', async () => {
+    const sampleCourses = Array.from({ length: 28 }, (_, idx) => ({
+      course_id: `course-${idx + 1}`,
+      course_number: `C${1001 + idx}`,
+      title: `Vedic Wisdom Course ${idx + 1}`,
+      level: 'beginner',
+      delivery_method: 'online',
+      is_active: true,
+      gurukul_name: idx % 2 === 0 ? 'Hinduism Gurukul' : 'Philosophy Gurukul',
+      total_batches: 2,
+      active_batches: 1,
+      total_enrollments: 12,
+      approved_enrollments: 10,
+      total_capacity: 20,
+      capacity_utilization: 50,
+      total_classes: 8,
+      completed_classes: 4,
+      upcoming_classes: 4,
+      attendance_sessions_marked: 10,
+      attendance_present_count: 9,
+      attendance_absent_count: 1,
+      attendance_rate: 90,
+      batches:
+        idx < 2
+          ? [
+              {
+                batch_id: `b-${idx + 1}`,
+                batch_name: `Batch ${idx + 1}A`,
+                status: 'in_progress',
+                start_date: '2026-09-01',
+                end_date: '2026-12-01',
+                enrolled_count: 2,
+                max_students: 15,
+                classes_total: 8,
+                classes_completed: 4,
+                attendance_marked: 4,
+                attendance_present: 4,
+                attendance_rate: 100,
+                students: [
+                  {
+                    student_id: `st-${idx + 1}-1`,
+                    full_name: 'Aarav Sharma',
+                    age: 11,
+                    location: 'Dublin',
+                    attendance_marked: 4,
+                    attendance_present: 4,
+                    attendance_rate: 100,
+                  },
+                ],
+              },
+            ]
+          : [],
+    }))
+
+    const totals = computeCourseOverviewTotals(sampleCourses)
+    expect(totals.totalCourses).toBe(28)
+    expect(totals.activeBatches).toBe(28)
+    expect(totals.totalBatches).toBe(56)
+    expect(totals.totalEnrollments).toBe(280)
+    expect(totals.overallAttendance).toBe(90)
+
+    const mockReceiptTemplate = {
+      id: 'tpl-receipt-1',
+      name: 'Navy Official Branding',
+      is_active: true,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
+      template_data: {
+        layout: 'modern' as const,
+        organization_name: 'eYogi Gurukul Foundation',
+        organization_address: 'Dublin, Ireland',
+        charity_number: '20123456',
+        header_title: 'OFFICIAL RECEIPT',
+        footer_text:
+          'This receipt is issued electronically by eYogi Gurukul Foundation. Please retain for your records.',
+        primary_color: '#102D50',
+        accent_color: '#1E293B',
+        signature_name: 'Finance Director',
+        signature_title: '',
+      },
+    }
+
+    const snapshotPdf = await generateEnterpriseCourseOverviewPDF(
+      sampleCourses,
+      { viewMode: 'snapshot', statusFilter: 'active', searchQuery: '' },
+      mockReceiptTemplate,
+    )
+    expect(snapshotPdf.getNumberOfPages()).toBeGreaterThanOrEqual(2)
+    const snapshotText = snapshotPdf.output('datauristring')
+    const decodedSnapshot = Buffer.from(snapshotText.split(',')[1] || '', 'base64').toString('latin1')
+    expect(decodedSnapshot).not.toContain('Navy Official Branding')
+    expect(decodedSnapshot).not.toContain('Template:')
+    expect(decodedSnapshot).not.toContain('This receipt is issued electronically')
+    expect(decodedSnapshot).not.toContain('retain for your records')
+    expect(decodedSnapshot).not.toContain('Finance Director')
+    expect(decodedSnapshot).toContain('Executive Course Report')
+    expect(decodedSnapshot).toContain('Academic Administration')
+
+    const detailedPdf = await generateEnterpriseCourseOverviewPDF(
+      sampleCourses.slice(0, 4),
+      { viewMode: 'detailed', statusFilter: 'all', searchQuery: 'Vedic' },
+      mockReceiptTemplate,
+    )
+    expect(detailedPdf.getNumberOfPages()).toBeGreaterThanOrEqual(1)
   })
 })

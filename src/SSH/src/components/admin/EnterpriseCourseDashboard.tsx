@@ -14,10 +14,18 @@ import {
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
 import { getEnterpriseCourseSummaries } from '../../lib/api/courseExecutive'
-import type { EnterpriseCourseSummary } from '../../types/finance'
+import { getReceiptTemplates } from '../../lib/api/receipts'
+import {
+  computeCourseOverviewTotals,
+  downloadEnterpriseCourseOverviewPDF,
+} from '../../lib/pdf/courseOverviewPdf'
+import type { EnterpriseCourseSummary, ReceiptTemplate } from '../../types/finance'
 
 const EnterpriseCourseDashboard: React.FC = () => {
   const [courses, setCourses] = useState<EnterpriseCourseSummary[]>([])
+  const [templates, setTemplates] = useState<ReceiptTemplate[]>([])
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('')
+  const [exportingPdf, setExportingPdf] = useState(false)
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<'snapshot' | 'detailed'>('snapshot')
   const [search, setSearch] = useState('')
@@ -27,9 +35,16 @@ const EnterpriseCourseDashboard: React.FC = () => {
   useEffect(() => {
     let active = true
     setLoading(true)
-    getEnterpriseCourseSummaries()
-      .then((data) => {
-        if (active) setCourses(data)
+    Promise.all([
+      getEnterpriseCourseSummaries(),
+      getReceiptTemplates().catch(() => [] as ReceiptTemplate[]),
+    ])
+      .then(([data, tpls]) => {
+        if (!active) return
+        setCourses(data)
+        setTemplates(tpls)
+        const preferred = tpls.find((t) => t.is_active) || tpls[0]
+        if (preferred) setSelectedTemplateId(preferred.id)
       })
       .catch((err) => {
         toast.error(err instanceof Error ? err.message : 'Failed to load course executive view')
@@ -56,26 +71,37 @@ const EnterpriseCourseDashboard: React.FC = () => {
     })
   }, [courses, search, statusFilter])
 
-  const totals = useMemo(() => {
-    const totalCourses = filteredCourses.length
-    const totalBatches = filteredCourses.reduce((s, c) => s + c.total_batches, 0)
-    const activeBatches = filteredCourses.reduce((s, c) => s + c.active_batches, 0)
-    const totalEnrollments = filteredCourses.reduce((s, c) => s + c.approved_enrollments, 0)
-    const totalClasses = filteredCourses.reduce((s, c) => s + c.total_classes, 0)
-    const completedClasses = filteredCourses.reduce((s, c) => s + c.completed_classes, 0)
-    const totalMarked = filteredCourses.reduce((s, c) => s + c.attendance_sessions_marked, 0)
-    const totalPresent = filteredCourses.reduce((s, c) => s + c.attendance_present_count, 0)
-    const overallAttendance = totalMarked > 0 ? Math.round((totalPresent / totalMarked) * 100) : 0
-    return {
-      totalCourses,
-      totalBatches,
-      activeBatches,
-      totalEnrollments,
-      totalClasses,
-      completedClasses,
-      overallAttendance,
+  const totals = useMemo(() => computeCourseOverviewTotals(filteredCourses), [filteredCourses])
+
+  const selectedTemplate = useMemo(
+    () =>
+      templates.find((t) => t.id === selectedTemplateId) ||
+      templates.find((t) => t.is_active) ||
+      templates[0] ||
+      null,
+    [templates, selectedTemplateId],
+  )
+
+  const handleExportPdf = async () => {
+    if (exportingPdf) return
+    setExportingPdf(true)
+    try {
+      await downloadEnterpriseCourseOverviewPDF(
+        filteredCourses,
+        {
+          viewMode,
+          statusFilter,
+          searchQuery: search,
+        },
+        selectedTemplate,
+      )
+      toast.success('Course overview PDF exported')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to export PDF')
+    } finally {
+      setExportingPdf(false)
     }
-  }, [filteredCourses])
+  }
 
   const exportCsv = () => {
     const headers = [
@@ -155,9 +181,34 @@ const EnterpriseCourseDashboard: React.FC = () => {
               Detailed Batch &amp; Student View
             </button>
           </div>
+          {templates.length > 0 && (
+            <select
+              aria-label="Receipt PDF branding template"
+              value={selectedTemplate?.id || ''}
+              onChange={(e) => setSelectedTemplateId(e.target.value)}
+              className="border border-gray-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-gray-700"
+              title="Receipt Management PDF Template"
+            >
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  Template: {tpl.name}
+                  {tpl.is_active ? ' (Active)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
           <Button variant="outline" size="sm" onClick={exportCsv}>
             <DocumentArrowDownIcon className="h-4 w-4 mr-1.5" />
-            Export Snapshot CSV
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleExportPdf}
+            disabled={loading || exportingPdf || filteredCourses.length === 0}
+            className="bg-orange-600 hover:bg-orange-700 text-white"
+          >
+            <DocumentArrowDownIcon className="h-4 w-4 mr-1.5" />
+            {exportingPdf ? 'Generating PDF...' : 'Export PDF'}
           </Button>
         </div>
       </div>
