@@ -1,21 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
-import { supabase, supabaseAdmin } from '../lib/supabase'
-import { generateRoleId } from '../lib/id-generator'
+import { supabase } from '../lib/supabase'
 import { getUserProfile } from '../lib/api/users'
 import { getUserPermissions } from '../lib/api/permissions'
 import { queryCache } from '../lib/cache'
-import { encryptProfileFields, decryptField } from '../lib/encryption'
 import type { Database } from '../lib/supabase'
 type Profile = Database['public']['Tables']['profiles']['Row']
-// Simple password hashing function (for development - use bcrypt in production)
-const hashPassword = async (password: string): Promise<string> => {
-  const encoder = new TextEncoder()
-  const data = encoder.encode(password + 'eyogi-salt-2024')
-  const hash = await crypto.subtle.digest('SHA-256', data)
-  return Array.from(new Uint8Array(hash))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
 interface WebsiteAuthContextType {
   // Current website user (from profiles table only)
   user: Profile | null
@@ -270,81 +259,46 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
     }
   }) => {
     try {
-      // Check if user already exists
-      const { data: existingUser } = await supabaseAdmin
-        .from('profiles')
-        .select('id')
-        .eq('email', userData.email.toLowerCase())
-        .single()
-      if (existingUser) {
-        return { error: 'An account with this email already exists' }
+      const response = await fetch('/api/ssh/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: userData.email.toLowerCase(),
+          password: userData.password,
+          full_name: userData.full_name,
+          role: userData.role,
+          phone: userData.phone || null,
+          date_of_birth: userData.date_of_birth || null,
+          age: userData.age ?? null,
+          country: userData.country || null,
+          state: userData.state || null,
+          city: userData.city || null,
+          emergency_contact: userData.emergency_contact || null,
+        }),
+      })
+
+      const result = (await response.json().catch(() => null)) as {
+        error?: string
+        userId?: string
+        full_name?: string
+      } | null
+
+      if (!response.ok || !result || result.error || !result.userId) {
+        console.error('Profile creation failed:', result)
+        return { error: result?.error || 'Failed to create account: Unknown error' }
       }
 
-      console.log('Creating user with email:', userData.email.toLowerCase())
+      const createdUserId = result.userId
+      const displayFullName = result.full_name || userData.full_name
 
-      // Hash password
-      const passwordHash = await hashPassword(userData.password)
-
-      // Generate the appropriate ID based on role using the new system
-      const roleIds = await generateRoleId(
-        userData.role,
-        userData.country,
-        userData.state,
-        userData.city,
-      )
-
-      // Create user profile
-      // All new registrations require admin approval before activation
-      const profileData = {
-        email: userData.email.toLowerCase(),
-        password_hash: passwordHash,
-        full_name: userData.full_name,
-        role: userData.role,
-        status: 'pending_verification',
-        onboarding_stage: userData.role === 'teacher' ? 'nda_pending' : 'approved',
-        is_approved: userData.role !== 'teacher',
-        phone: userData.phone || null,
-        date_of_birth: userData.date_of_birth || null,
-        age: userData.age || null,
-        preferences: {},
-        address_line_1: null,
-        address_line_2: null,
-        city: userData.city || null,
-        state: userData.state || null,
-        zip_code: null,
-        country: userData.country || null,
-        emergency_contact: userData.emergency_contact || null,
-        avatar_url: null,
-        parent_id: null,
-        // Spread the generated role IDs (student_id, teacher_code, parent_code, admin_code)
-        ...roleIds,
-      }
-
-      // Encrypt sensitive profile fields before inserting
-      const encryptedProfileData = encryptProfileFields(profileData)
-
-      const { data: newProfile, error: createError } = await supabaseAdmin
-        .from('profiles')
-        .insert(encryptedProfileData)
-        .select()
-        .single()
-
-      if (createError || !newProfile) {
-        console.error('Profile creation failed:', createError)
-        return { error: `Failed to create account: ${createError?.message || 'Unknown error'}` }
-      }
-
-      console.log('Profile created successfully:', newProfile.id)
+      console.log('Profile created successfully:', createdUserId)
 
       // Send welcome email to user (non-blocking)
       // Wait to ensure database transaction is fully committed before sending email
       setTimeout(async () => {
         try {
-          // Decrypt the full name from the stored profile before sending email
-          const decryptedFullName = newProfile.full_name
-            ? decryptField(newProfile.full_name)
-            : userData.full_name
-
           const loginLink = `${window.location.origin}/ssh-app/`
           const apiBaseUrl = window.location.origin
           await fetch(`${apiBaseUrl}/api/auth/welcome`, {
@@ -354,7 +308,7 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
             },
             body: JSON.stringify({
               email: userData.email.toLowerCase(),
-              fullName: decryptedFullName,
+              fullName: displayFullName,
               loginLink: loginLink,
               role: userData.role,
             }),
@@ -395,7 +349,7 @@ export const WebsiteAuthProvider: React.FC<WebsiteAuthProviderProps> = ({ childr
         }
       }, 2500) // Wait 2.5 seconds, slightly after welcome email
 
-      return { error: null, userId: newProfile.id }
+      return { error: null, userId: createdUserId }
     } catch (error) {
       return {
         error: `Failed to create account: ${error instanceof Error ? error.message : 'Unknown error'}`,
